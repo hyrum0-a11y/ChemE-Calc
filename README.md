@@ -14,8 +14,8 @@ converted through [pint](https://pint.readthedocs.io/).
 
 ## Roadmap
 
-1. **PWA calculators** ← this step
-2. Deploy in Docker on Linode at a hyrumjones.com subdomain; merging to `main` auto-deploys
+1. **PWA calculators** (done)
+2. **Deploy** at https://cheme.hyrumjones.com in Docker on Linode; merging to `main` auto-deploys within ~2 minutes (see CLAUDE.md, "Deploy steps")
 3. Accounts + shared database (save and share calculations)
 4. Spreadsheet-style tables and a Python API using the same formulas
 
@@ -31,7 +31,7 @@ pytest
 Or with Docker:
 
 ```bash
-docker build -t cheme-calc . && docker run -p 8000:8000 cheme-calc
+cp .env.example .env && docker compose up --build   # http://localhost:8200 (same as the server)
 ```
 
 ## Layout
@@ -42,3 +42,4 @@ docker build -t cheme-calc . && docker run -p 8000:8000 cheme-calc
 | `app/main.py` | FastAPI: `GET /api/calculators`, `POST /api/calculators/{id}/solve`, serves the PWA. |
 | `app/static/` | The PWA: plain HTML/CSS/JS, manifest, service worker, icons. No build step. |
 | `tests/` | pytest suite, run by CI on every PR. |
+| `docker-compose.yml`, `deploy/` | Server deploy: compose file, auto-deploy timer, one-time `setup.sh`. |
