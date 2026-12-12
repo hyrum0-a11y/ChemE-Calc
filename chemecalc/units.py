@@ -1,0 +1,11 @@
+"""Shared unit registry. Use this ``ureg`` everywhere so quantities mix."""
+
+import pint
+
+ureg = pint.UnitRegistry(autoconvert_offset_to_baseunit=True)
+Q_ = ureg.Quantity
+
+# Common engineering aliases pint doesn't know by default.
+ureg.define("lbm = pound")
+ureg.define("cP = centipoise")
+ureg.define("lbmol = 453.59237 * mol = lb_mol = pound_mole")
