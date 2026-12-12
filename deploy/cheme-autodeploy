@@ -1,0 +1,16 @@
+#!/bin/sh
+# Deploy cheme-calc when GitHub main has a new commit. Run by cheme-autodeploy.timer.
+set -eu
+cd /root/cheme-calc
+git fetch -q origin main
+old=$(git rev-parse HEAD)
+new=$(git rev-parse origin/main)
+[ "$old" = "$new" ] && exit 0
+echo "Deploying $(git log -1 --format='%h %s' "$new") (was ${old%"${old#???????}"})"
+git merge -q --ff-only origin/main
+docker compose up -d --build
+docker image prune -f >/dev/null
+sleep 5
+code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8200/api/health || true)
+echo "Health check: HTTP $code"
+[ "$code" = 200 ]

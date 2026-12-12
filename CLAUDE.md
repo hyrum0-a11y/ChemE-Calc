@@ -11,8 +11,8 @@ and solve for any variable.
 ## Plan (roadmap)
 
 1. **PWA calculators**: Reynolds number + ideal gas law. (done in first PR)
-2. **Deploy**: Docker on Rum's Linode, secrets in a server-side `.env`, served at a
-   subdomain of hyrumjones.com. Merging to `main` auto-deploys via GitHub Actions.
+2. **Deploy**: Docker on Rum's Linode at cheme.hyrumjones.com, secrets in a server-side
+   `.env`. Merging to `main` auto-deploys (server-side timer pulls `main`).
 3. **Accounts + shared DB**: login, saved calculations, one DB shared by web and phone.
    Plan: PostgreSQL + SQLAlchemy/Alembic, in docker compose alongside the app.
 4. **Spreadsheet + Python**: spreadsheet-style tables and a Python API/package that
@@ -55,6 +55,56 @@ docker build -t cheme-calc .       # image (CI builds and smoke-tests it)
 
 ## Deploy steps
 
-Not set up yet (roadmap step 2). Intended shape: GitHub Actions on push to `main`
-builds the image, then SSHes to the Linode and runs `docker compose pull && up -d`
-with the server's `.env`. Fill in exact steps here when step 2 lands.
+**Live at https://cheme.hyrumjones.com** (once the one-time setup below has run).
+Merging to `main` deploys automatically within about 2 minutes. To undo a bad
+change, revert its PR on GitHub; the revert deploys the same way.
+
+This repo is public, so server details (address, login, other sites) are kept out of
+it. They are in the private `hyrum0-a11y/us-law-changes` CLAUDE.md, "The Linode
+server": same host, same Caddy, same rules (ask before any server change, never
+hand-edit, check the other sites afterwards).
+
+### How it works
+
+- The server only reads from GitHub; nothing on GitHub can reach the server, and no
+  GitHub secrets are needed.
+- A systemd timer (`cheme-autodeploy.timer`, every 2 minutes) runs
+  `/usr/local/sbin/cheme-autodeploy` (copy in `deploy/`). If `origin/main` has a new
+  commit it fast-forwards `/root/cheme-calc`, runs `docker compose up -d --build`,
+  prunes old images, then checks `http://localhost:8200/api/health`.
+- A failed build leaves the old container running. A build that starts but fails the
+  health check stays running, and the deploy log says `Health check: HTTP …`.
+- If anyone edits files in `/root/cheme-calc` on the server, the fast-forward fails and
+  nothing deploys until they're put back.
+- `docker-compose.yml`: container `cheme-calc-web-1`, `127.0.0.1:8200` only (not
+  public), `mem_limit: 200m`, `restart: unless-stopped`, reads `.env`.
+- Host Caddy (`/etc/caddy/Caddyfile`) has `cheme.hyrumjones.com { reverse_proxy
+  127.0.0.1:8200 }` and handles HTTPS. Never add a Caddy container.
+- Secrets: `/root/cheme-calc/.env`, mode 600, git-ignored. None needed yet; list
+  new ones in `.env.example` (names only). The owner enters secret values themselves;
+  never ask for them in chat, print them, or `cat` the file.
+- CI runs the same `docker compose up --build` and health check, so only merge PRs
+  whose checks pass.
+- Files in `deploy/` are reference copies; editing them changes nothing on the
+  server until someone reinstalls them (needs the owner's approval).
+
+### One-time setup (already done once the site answers)
+
+On the server, as root (the owner runs this; cloud sessions can't reach the server):
+
+```sh
+git clone https://github.com/hyrum0-a11y/cheme-calc /root/cheme-calc; sh /root/cheme-calc/deploy/setup.sh
+```
+
+`deploy/setup.sh` is safe to re-run. It creates `.env`, stops if port 8200 is taken,
+starts the app, adds the Caddy block (backup, `caddy validate`, restore on failure,
+then reload), installs and enables the timer, and checks every site.
+
+### Checking a deploy (on the server)
+
+- Deploy log: `journalctl -u cheme-autodeploy --no-pager -n 30`
+- Timer: `systemctl list-timers cheme-autodeploy.timer --no-pager`
+- App: `cd /root/cheme-calc && docker compose ps && docker compose logs --tail 100`
+- From anywhere: `curl -s https://cheme.hyrumjones.com/api/health`
+- Deploy now: `systemctl start cheme-autodeploy.service`. Turn off:
+  `systemctl disable --now cheme-autodeploy.timer`.

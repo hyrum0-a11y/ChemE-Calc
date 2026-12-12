@@ -22,10 +22,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build image
-        run: docker build -t cheme-calc .
+      - name: Check deploy scripts
+        run: sh -n deploy/setup.sh && sh -n deploy/cheme-autodeploy
+      # Same command the server runs, so a merge that would fail to deploy fails here first
+      - name: Build and start with docker compose
+        run: cp .env.example .env && docker compose up -d --build
       - name: Smoke test
         run: |
-          docker run -d --name app -p 8000:8000 cheme-calc
-          for i in $(seq 1 20); do curl -fs localhost:8000/api/health && exit 0; sleep 1; done
-          docker logs app; exit 1
+          for i in $(seq 1 20); do curl -fs localhost:8200/api/health && exit 0; sleep 1; done
+          docker compose logs; exit 1
