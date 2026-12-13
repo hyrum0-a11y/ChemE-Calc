@@ -2,18 +2,34 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
+from app import db as database
+from app.auth import (current_user, end_session, hash_password, optional_user, signup_allowed, start_session,
+                      throttle, validate_credentials, verify_password)
+from app.db import get_db
+from app.models import Calculation, User
 from chemecalc import CALCULATORS, CalcError, solve
 
 STATIC = Path(__file__).parent / "static"
 
-app = FastAPI(title="ChemE-Calc", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    database.migrate()
+    yield
+
+
+app = FastAPI(title="ChemE-Calc", version="0.2.0", lifespan=lifespan)
 
 
 class InputValue(BaseModel):
@@ -58,18 +74,176 @@ def list_calculators() -> list[dict]:
 
 @app.post("/api/calculators/{calc_id}/solve")
 def solve_endpoint(calc_id: str, req: SolveRequest) -> dict:
+    return _run(calc_id, req.solve_for, req.inputs, req.output_unit).__dict__
+
+
+def _run(calc_id: str, solve_for: str, inputs: dict[str, InputValue], output_unit: str | None):
     if calc_id not in CALCULATORS:
         raise HTTPException(404, f"Unknown calculator '{calc_id}'")
     try:
-        r = solve(
-            calc_id,
-            req.solve_for,
-            {k: (v.value, v.unit) for k, v in req.inputs.items()},
-            req.output_unit,
-        )
+        return solve(calc_id, solve_for, {k: (v.value, v.unit) for k, v in inputs.items()}, output_unit)
     except CalcError as e:
         raise HTTPException(422, str(e)) from None
-    return r.__dict__
+
+
+# --- Accounts -----------------------------------------------------------------
+
+
+class Credentials(BaseModel):
+    username: str = Field(max_length=64)
+    password: str = Field(max_length=256)
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(max_length=256)
+    new_password: str = Field(max_length=256)
+
+
+def _user_json(u: User) -> dict:
+    return {"id": u.id, "username": u.username, "is_admin": u.is_admin}
+
+
+@app.get("/api/auth/me")
+def me(user: User | None = Depends(optional_user), db: Session = Depends(get_db)) -> dict:
+    return {"user": _user_json(user) if user else None, "signup_open": signup_allowed(db)}
+
+
+@app.post("/api/auth/signup", status_code=201)
+def signup(body: Credentials, response: Response, db: Session = Depends(get_db)) -> dict:
+    if not signup_allowed(db):
+        raise HTTPException(403, "Sign-up is closed. Ask the site owner for an account.")
+    username = body.username.strip()
+    validate_credentials(username, body.password)
+    if db.scalar(select(User).where(func.lower(User.username) == username.lower())):
+        raise HTTPException(409, "That username is taken")
+    first = db.scalar(select(func.count()).select_from(User)) == 0
+    user = User(username=username, password_hash=hash_password(body.password), is_admin=first)
+    db.add(user)
+    db.commit()
+    start_session(db, user, response)
+    return {"user": _user_json(user)}
+
+
+@app.post("/api/auth/login")
+def login(body: Credentials, response: Response, db: Session = Depends(get_db)) -> dict:
+    key = "user:" + body.username.strip().lower()
+    throttle.check(key)
+    user = db.scalar(select(User).where(func.lower(User.username) == body.username.strip().lower()))
+    if user is None or not verify_password(body.password, user.password_hash):
+        throttle.fail(key)
+        raise HTTPException(401, "Wrong username or password")
+    start_session(db, user, response)
+    return {"user": _user_json(user)}
+
+
+@app.post("/api/auth/logout")
+def logout(request: Request, response: Response, db: Session = Depends(get_db)) -> dict:
+    end_session(db, request, response)
+    return {"ok": True}
+
+
+@app.post("/api/auth/password")
+def change_password(body: PasswordChange, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(401, "Current password is wrong")
+    validate_credentials(user.username, body.new_password)
+    user.password_hash = hash_password(body.new_password)
+    db.commit()
+    return {"ok": True}
+
+
+# --- Saved calculations ---------------------------------------------------------
+
+
+class CalculationIn(SolveRequest):
+    calculator: str
+    name: str = Field(min_length=1, max_length=200)
+    notes: str = Field(default="", max_length=5000)
+
+
+class CalculationPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    notes: str | None = Field(default=None, max_length=5000)
+
+
+def _calc_json(c: Calculation) -> dict:
+    return {
+        "id": c.id,
+        "name": c.name,
+        "notes": c.notes,
+        "calculator": c.calculator,
+        "solve_for": c.solve_for,
+        "inputs": c.inputs,
+        "output_unit": c.output_unit,
+        "result": {"value": c.result_value, "unit": c.result_unit, "extras": c.result_extras},
+        "created_at": _iso(c.created_at),
+        "updated_at": _iso(c.updated_at),
+    }
+
+
+def _iso(dt: datetime) -> str:
+    return dt.isoformat() + ("" if dt.tzinfo else "Z")
+
+
+def _own(db: Session, user: User, calc_id: int) -> Calculation:
+    c = db.get(Calculation, calc_id)
+    if c is None or c.user_id != user.id:
+        raise HTTPException(404, "Saved calculation not found")
+    return c
+
+
+@app.get("/api/calculations")
+def list_calculations(calculator: str | None = None, user: User = Depends(current_user),
+                      db: Session = Depends(get_db)) -> list[dict]:
+    q = select(Calculation).where(Calculation.user_id == user.id)
+    if calculator:
+        q = q.where(Calculation.calculator == calculator)
+    return [_calc_json(c) for c in db.scalars(q.order_by(Calculation.updated_at.desc(), Calculation.id.desc()))]
+
+
+@app.post("/api/calculations", status_code=201)
+def save_calculation(body: CalculationIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    # Re-solve on the server so the stored result always matches the stored inputs.
+    r = _run(body.calculator, body.solve_for, body.inputs, body.output_unit)
+    c = Calculation(
+        user_id=user.id,
+        name=body.name.strip() or "Untitled",
+        notes=body.notes,
+        calculator=body.calculator,
+        solve_for=body.solve_for,
+        inputs={k: {"value": v.value, "unit": v.unit} for k, v in body.inputs.items() if k != body.solve_for},
+        output_unit=r.unit,
+        result_value=r.value,
+        result_unit=r.unit,
+        result_extras=r.extras,
+    )
+    db.add(c)
+    db.commit()
+    return _calc_json(c)
+
+
+@app.get("/api/calculations/{calc_id}")
+def get_calculation(calc_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    return _calc_json(_own(db, user, calc_id))
+
+
+@app.patch("/api/calculations/{calc_id}")
+def update_calculation(calc_id: int, body: CalculationPatch, user: User = Depends(current_user),
+                       db: Session = Depends(get_db)) -> dict:
+    c = _own(db, user, calc_id)
+    if body.name is not None:
+        c.name = body.name.strip() or c.name
+    if body.notes is not None:
+        c.notes = body.notes
+    db.commit()
+    return _calc_json(c)
+
+
+@app.delete("/api/calculations/{calc_id}", status_code=204)
+def delete_calculation(calc_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
+    db.delete(_own(db, user, calc_id))
+    db.commit()
+    return Response(status_code=204)
 
 
 # Service worker must be served from the root so it can control the whole app.

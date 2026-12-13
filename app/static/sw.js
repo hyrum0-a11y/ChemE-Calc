@@ -1,5 +1,5 @@
 // App-shell cache. Bump VERSION whenever static files change.
-const VERSION = "cheme-calc-v1";
+const VERSION = "cheme-calc-v2";
 const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/manifest.webmanifest",
   "/icons/icon-192.png", "/icons/icon-512.png"];
 
@@ -17,6 +17,8 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  // Account data and saved calculations are never cached (they're per user).
+  if (url.pathname.startsWith("/api/") && url.pathname !== "/api/calculators") return;
   // Network first so updates show up right away; fall back to cache offline.
   e.respondWith(
     fetch(e.request)
