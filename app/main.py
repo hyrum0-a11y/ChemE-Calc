@@ -73,6 +73,12 @@ def list_calculators() -> list[dict]:
                 }
                 for v in f.variables
             ],
+            "conditions": [
+                {"key": c.key, "name": c.name, "symbol": c.symbol, "kind": "choice" if c.dimension is None else "quantity",
+                 "units": list(c.units), "labels": dict(c.labels),
+                 "default": {"value": c.default[0], "unit": c.default[1]} if c.default else None}
+                for c in f.conditions
+            ],
             "presets": [{"id": p.id, "name": p.name, "values": {k: {"value": val, "unit": u} for k, (val, u) in p.values.items()}}
                         for p in f.presets],
         }

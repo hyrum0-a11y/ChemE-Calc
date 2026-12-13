@@ -9,3 +9,4 @@ Q_ = ureg.Quantity
 ureg.define("lbm = pound")
 ureg.define("cP = centipoise")
 ureg.define("lbmol = 453.59237 * mol = lb_mol = pound_mole")
+ureg.define("psia = psi")  # absolute; gauge units (psig, barg, kPag) are handled by the solver

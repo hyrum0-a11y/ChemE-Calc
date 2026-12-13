@@ -17,7 +17,8 @@ def test_faraday_one_kiloamp_hour_of_chlorine():
     assert r.extras["H₂"] == "0.03761 kg"
     assert r.extras["NaCl consumed"] == "2.181 kg"
     assert r.extras["H₂O consumed (reaction)"] == "0.6722 kg"
-    assert r.extras["Cl₂ gas volume"].startswith("0.4181 Nm³")
+    # real Cl2 at 0 degC, 1 atm: Z = 0.983, so 0.411 Nm3 instead of the ideal 0.418
+    assert r.extras["Cl₂ standard volume (dry)"].startswith("0.4111 Nm³ at 0 °C, 1 atm")
 
 
 def test_faraday_solves_every_variable():
@@ -41,7 +42,8 @@ def test_production_rate_cell_room():
     assert r.unit == "t/day"
     assert r.value == pytest.approx(0.96 * 15000 * 100 / (2 * F) * 0.070906 * 86400 / 1000, rel=1e-9)  # 45.72
     assert r.extras["NaOH (100 % basis)"] == "51.58 t/day"
-    assert r.extras["Cl₂ gas volume"].startswith("602.1 Nm³/h")
+    assert r.extras["Cl₂ standard flow (dry)"].startswith("591.9 Nm³/h at 0 °C, 1 atm · 369.3 SCFM at 60 °F")
+    assert r.extras["Cl₂ actual flow"] == "Enter operating temperature and pressure below"
     n = solve("production_rate", "N", {"mdot": (45.716, "t/day"), "I": (15, "kA"), "eff": (96, "percent"), **CL2})
     assert n.value == pytest.approx(100, rel=1e-4)
 
@@ -65,7 +67,7 @@ def test_other_products_have_no_chlor_alkali_balance():
     o2 = solve("faraday", "m", {"I": (1, "kA"), "t": (1, "h"), "eff": (100, "percent"),
                                 "M": (31.998, "g/mol"), "z": (4, "dimensionless")}, "kg")
     assert o2.value == pytest.approx(0.29847, rel=1e-4)
-    assert "NaOH (100 % basis)" not in o2.extras and "O₂ gas volume" in o2.extras
+    assert "NaOH (100 % basis)" not in o2.extras and "O₂ standard volume (dry)" in o2.extras
     cu = solve("faraday", "m", {"I": (10, "A"), "t": (1, "h"), "eff": (100, "percent"),
                                 "M": (63.546, "g/mol"), "z": (2, "dimensionless")}, "g")
     assert cu.value == pytest.approx(11.855, rel=1e-3)

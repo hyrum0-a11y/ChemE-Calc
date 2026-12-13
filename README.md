@@ -12,7 +12,9 @@ as an app (PWA), so a single codebase serves web and mobile.
 - **Electrolysis** (set up for chlor-alkali, Cl₂ from brine): Faraday's law, production
   rate (t/day from current × cells), specific energy (kWh/t) and current density. Pick a
   product (Cl₂, NaOH, H₂, O₂, Na, Cu, Al) to fill z and M; Cl₂ results also show NaOH, H₂,
-  salt and water use, and gas volume in Nm³.
+  salt and water use, and gas volumes: standard (Nm³ at 0 °C/1 atm and SCF at 60 °F/14.696
+  psia) and, with optional operating T and P (gauge or absolute), actual m³/h and ACFM, dry
+  or water-saturated. Real-gas Z for Cl₂, H₂ and O₂ comes from CoolProp.
 - **Definitions & assumptions**: every calculator (and the Properties tab) has a second
   tab explaining each variable, when the formula is valid, and references.
 - **Fluid properties**: density, viscosity, Cp, k, enthalpy, saturation T/P and more

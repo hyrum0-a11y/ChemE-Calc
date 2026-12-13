@@ -7,10 +7,11 @@ water use, and the gas volume.
 
 from __future__ import annotations
 
-from chemecalc.model import PowerLawFormula, Preset, Variable
+from chemecalc import gas
+from chemecalc.errors import CalcError
+from chemecalc.model import Condition, PowerLawFormula, Preset, Variable
 
 F = 96485.33212  # C/mol, Faraday constant (CODATA 2018, exact)
-V_M_STP = 0.022413969  # m3/mol, ideal gas at 0 degC and 1 atm
 
 M_CL2, M_H2, M_NAOH, M_NACL, M_H2O, M_O2 = 0.070906, 0.00201588, 0.039997, 0.058443, 0.018015, 0.031998  # kg/mol
 
@@ -29,6 +30,20 @@ PRESETS = (
 GASES = {"Cl₂": (2, M_CL2), "H₂": (2, M_H2), "O₂": (4, M_O2)}
 
 
+WET_LABELS = {"dry": "Dry", "water": "Wet: saturated over water",
+              "brine": "Wet: saturated over brine (~200 g/L NaCl)"}
+
+# Operating conditions for gas volumes: optional, never solved for.
+CONDITIONS = (
+    Condition("T_op", "Operating temperature", "T", "K", ("degF", "degC", "K")),
+    Condition("P_op", "Operating pressure (gauge or absolute)", "P", "Pa",
+              ("psig", "psia", "kPag", "kPa", "barg", "bar", "atm")),
+    Condition("P_atm", "Local atmospheric pressure (used for gauge)", "Pₐₜₘ", "Pa", ("psia", "kPa", "bar", "mmHg"),
+              default=(14.696, "psia")),
+    Condition("wet", "Gas", "", None, tuple(WET_LABELS), default=(0, "dry"), labels=WET_LABELS),
+)
+
+
 def _is(z: float, M: float, zz: int, MM: float) -> bool:
     return abs(z - zz) < 1e-6 and abs(M - MM) < 0.0005 * MM
 
@@ -45,12 +60,47 @@ def _mass(kg: float) -> str:
     return f"{_fmt(kg / 1000)} t" if abs(kg) >= 1000 else f"{_fmt(kg)} kg"
 
 
-def _gas(n_e: float, z: float, M: float, per: str = "") -> dict[str, str]:
-    """Volume of a gaseous product, if it is one we know."""
-    for gas, (zz, MM) in GASES.items():
-        if _is(z, M, zz, MM):
-            return {f"{gas} gas volume": f"{_fmt(n_e / zz * V_M_STP)} Nm³{per} (ideal, 0 °C, 1 atm)"}
-    return {}
+def _temp(T: float) -> str:
+    return f"{T - 273.15:.4g} °C ({(T - 273.15) * 1.8 + 32:.4g} °F)"
+
+
+def _pres(P: float) -> str:
+    return f"{P / 1000:.4g} kPa abs ({P / 6894.757:.4g} psia)"
+
+
+def _gas(n: float, z: float, M: float, v, rate: bool = False) -> dict[str, str]:
+    """Volumes of a gaseous product we know: n is mol, or mol/s when `rate`.
+
+    Standard volumes are dry, real gas. Actual volume needs the operating T and P conditions.
+    """
+    name = next((g for g, (zz, MM) in GASES.items() if _is(z, M, zz, MM)), None)
+    if name is None:
+        return {}
+    # display: Nm3/h and SCFM for rates, Nm3 and SCF for amounts
+    m3, ft3 = ((3600, "/h"), (60, "M")) if rate else ((1, ""), (1, ""))
+    v_n, z_n = gas.standard_volume(name, n, gas.NORMAL)
+    v_s, _ = gas.standard_volume(name, n, gas.SCF)
+    out = {f"{name} standard {'flow' if rate else 'volume'} (dry)":
+           f"{_fmt(v_n * m3[0])} Nm³{m3[1]} at 0 °C, 1 atm · {_fmt(v_s / gas.FT3 * ft3[0])} SCF{ft3[1]} at 60 °F, "
+           f"14.696 psia (real gas, Z = {z_n:.4f} at 0 °C)"}
+    label = f"{name} actual {'flow' if rate else 'volume'}"
+    if "T_op" not in v or "P_op" not in v:
+        out[label] = "Enter operating temperature and pressure below"
+        return out
+    T, P, wet = v["T_op"], v["P_op"], v.get("wet", "dry")
+    try:
+        a = gas.actual_volume(name, n, T, P, wet)
+    except CalcError as e:  # e.g. Cl2 would condense, or water would boil: keep the main result
+        out[label] = str(e)
+        return out
+    act = "AC" + ("FM" if rate else "F")
+    out[label] = (f"{_fmt(a.volume * m3[0])} m³{m3[1]} · {_fmt(a.volume / gas.FT3 * ft3[0])} {act} at {_temp(T)}, "
+                  f"{_pres(P)}, {WET_LABELS[wet][0].lower() + WET_LABELS[wet][1:]}")
+    out[f"{name} compressibility Z"] = f"{a.z:.4f} at operating conditions (ideal gas = 1)"
+    if wet != "dry":
+        kg = a.water_mol * gas.M_H2O * (3600 if rate else 1)
+        out["Water vapour carried"] = f"{a.y_water * 100:.3g} mol % of wet gas · {_mass(kg)}{'/h' if rate else ''}"
+    return out
 
 
 def _balance(n_e: float, z: float, M: float, mass=_mass) -> dict[str, str]:
@@ -68,13 +118,14 @@ def _balance(n_e: float, z: float, M: float, mass=_mass) -> dict[str, str]:
 
 def _faraday_extras(v) -> dict[str, str]:
     n_e = v["eff"] * v["I"] * v["t"] / F
-    return _gas(n_e, v["z"], v["M"]) | _balance(n_e, v["z"], v["M"])
+    return _gas(n_e / v["z"], v["z"], v["M"], v) | _balance(n_e, v["z"], v["M"])
 
 
 def _rate_extras(v) -> dict[str, str]:
     n_e_per_h = v["eff"] * v["I"] * v["N"] / F * 3600
     t_per_day = lambda kg_per_h: f"{_fmt(kg_per_h * 24 / 1000)} t/day"  # noqa: E731
-    return _gas(n_e_per_h, v["z"], v["M"], "/h") | _balance(n_e_per_h, v["z"], v["M"], mass=t_per_day)
+    n_per_s = n_e_per_h / 3600 / v["z"]
+    return _gas(n_per_s, v["z"], v["M"], v, rate=True) | _balance(n_e_per_h, v["z"], v["M"], mass=t_per_day)
 
 
 def _energy_extras(v) -> dict[str, str]:
@@ -104,6 +155,15 @@ DEFS = {
     "j": "Current density: current per active (projected) electrode or membrane area.",
     "A": "Active electrode or membrane area per cell, as the projected (flat) area, not the true surface of a mesh "
          "or coated electrode.",
+    "T_op": "Optional. Temperature of the gas where you want its actual volume (e.g. leaving the cell or in the "
+            "header). With P, gives actual flow (m³/h, ACFM).",
+    "P_op": "Optional. Pressure at that point. Choose a gauge unit (psig, kPag, barg) for a gauge reading: the local "
+            "atmospheric pressure is added. psia, kPa, bar and atm are absolute.",
+    "P_atm": "Local atmospheric (barometric) pressure, added to gauge readings. 14.696 psia (101.325 kPa) at sea "
+             "level; about 0.5 psi less per 1,000 ft of elevation.",
+    "wet": "Dry gas, or gas saturated with water vapour at the operating temperature. Cell gas leaves wet; it is dry "
+           "after the sulfuric acid drying towers. Over depleted brine the water vapour pressure is about 13 % lower "
+           "than over pure water.",
     "F": "Faraday constant, 96,485.332 C/mol: the charge of one mole of electrons.",
 }
 
@@ -118,7 +178,15 @@ FARADAY_ASSUMPTIONS = (
     "\"H₂O consumed\" is reaction water only. It excludes water carried through the membrane with Na⁺ (about 3.5–4.5 "
     "mol H₂O per Na⁺) and water used to dilute caustic.",
     "NaOH is on a 100 % basis. Membrane cells typically make about 32 wt % caustic.",
-    "Gas volumes are ideal at 0 °C and 1 atm (22.414 L/mol). Real Cl₂ occupies about 1.6 % less.",
+    "Gas volumes (Cl₂, H₂, O₂) use the real gas's compressibility Z from CoolProp's reference equation of state "
+    "(Cl₂: Thol et al. 2021), so Cl₂ at 0 °C, 1 atm is 1.7 % smaller than ideal (22.03 vs 22.41 L/mol).",
+    "Standard volumes are dry gas at two named states: Nm³ at 0 °C and 1 atm, and SCF at 60 °F and 14.696 psia. "
+    "Some suppliers use 0 °C/1 bar, 15 °C or 70 °F instead; those differ by up to 8 %.",
+    "Actual volume is at the operating temperature and absolute pressure you enter, for the pure product gas. Cell "
+    "gas also carries O₂, CO₂ and N₂ (typically 1–4 % in Cl₂), which this does not include.",
+    "Wet gas: water vapour at partial pressure p_w = a_w·Psat(T) (IAPWS-95), and the product gas fills the volume at "
+    "P − p_w (Dalton's law). a_w = 1 over pure water and 0.865 over depleted anolyte of about 200 g/L NaCl (3.7 "
+    "mol/kg, osmotic coefficient from Robinson & Stokes). Gas from hotter cells or stronger brine varies a little.",
 )
 
 EFF = Variable("eff", "Current (Faradaic) efficiency", "ε", "dimensionless", "percent", ("percent", "dimensionless"))
@@ -145,10 +213,13 @@ FARADAY = PowerLawFormula(
            "Membrane cells typically run at 95–97 % current efficiency."),
     presets=PRESETS,
     extras=_faraday_extras,
-    definitions={k: DEFS[k] for k in ("m", "I", "t", "M", "z", "eff", "F")},
+    definitions={k: DEFS[k] for k in ("m", "I", "t", "M", "z", "eff", "T_op", "P_op", "P_atm", "wet", "F")},
     assumptions=FARADAY_ASSUMPTIONS,
     references=("O'Brien, Bommaraju & Hine, Handbook of Chlor-Alkali Technology (Springer, 2005).",
-                "Bard & Faulkner, Electrochemical Methods, Ch. 1."),
+                "Bard & Faulkner, Electrochemical Methods, Ch. 1.",
+                "Thol, Herrig, Span & Lemmon, AIChE J. 67 (2021) e17326: Cl₂ equation of state (via CoolProp).",
+                "Robinson & Stokes, Electrolyte Solutions, 2nd ed. (1959): water activity of NaCl solutions."),
+    conditions=CONDITIONS,
 )
 
 PRODUCTION_RATE = PowerLawFormula(
@@ -170,11 +241,14 @@ PRODUCTION_RATE = PowerLawFormula(
            "Rule of thumb: 1 kA for 1 h makes 1.323 kg Cl₂ per cell at 100 % efficiency."),
     presets=PRESETS,
     extras=_rate_extras,
-    definitions={k: DEFS[k] for k in ("mdot", "I", "N", "M", "z", "eff", "F")},
+    definitions={k: DEFS[k] for k in ("mdot", "I", "N", "M", "z", "eff", "T_op", "P_op", "P_atm", "wet", "F")},
     assumptions=("Steady operation; every cell has the same current efficiency.",
                  "Cells are electrically in series, so the line current equals the cell current. Parallel circuits "
                  "add their outputs.") + FARADAY_ASSUMPTIONS[1:],
-    references=("O'Brien, Bommaraju & Hine, Handbook of Chlor-Alkali Technology (Springer, 2005).",),
+    references=("O'Brien, Bommaraju & Hine, Handbook of Chlor-Alkali Technology (Springer, 2005).",
+                "Thol, Herrig, Span & Lemmon, AIChE J. 67 (2021) e17326: Cl₂ equation of state (via CoolProp).",
+                "Robinson & Stokes, Electrolyte Solutions, 2nd ed. (1959): water activity of NaCl solutions."),
+    conditions=CONDITIONS,
 )
 
 SPECIFIC_ENERGY = PowerLawFormula(

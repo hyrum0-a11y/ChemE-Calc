@@ -87,12 +87,17 @@ const presetValues = (p) => Object.fromEntries(Object.entries(p.values).map(([k,
 const presetMatches = (p) => Object.entries(p.values).every(([k, x]) =>
   Number(state.values[k]?.value) === x.value && (state.values[k]?.unit || x.unit) === x.unit);
 
+// Prefilled optional conditions (e.g. atmospheric pressure 14.696 psia, dry gas).
+const conditionDefaults = (c) => Object.fromEntries((c.conditions || []).filter((x) => x.default)
+  .map((x) => [x.key, { value: x.kind === "choice" ? "" : String(x.default.value), unit: x.default.unit }]));
+
 function select(id, preset) {
   const calc = state.calcs.find((c) => c.id === id) || state.calcs[0];
   state.current = calc;
   state.solveFor = preset?.solveFor || calc.variables[0].key;
   // A calculator with product presets (e.g. Faraday's law) starts with its first one filled in.
-  state.values = { ...(calc.presets?.length ? presetValues(calc.presets[0]) : {}), ...(preset?.values || {}) };
+  state.values = { ...conditionDefaults(calc), ...(calc.presets?.length ? presetValues(calc.presets[0]) : {}),
+    ...(preset?.values || {}) };
   state.fluidSource = preset?.fluid || null;
   state.result = null;
   setTab(calc.id);
@@ -135,6 +140,7 @@ function render() {
     el("div", { id: "fluid-src" }, fluidBanner()),
     loadPropsBox(c),
     ...rows,
+    conditionsBox(c),
     el("div", { id: "status", class: "status" }),
     saveBox(),
     el("ul", { class: "notes" }, ...c.notes.map((n) => el("li", {}, n))),
@@ -160,6 +166,11 @@ async function doCompute() {
     if (raw === "") { out.value = ""; status.className = "status"; status.textContent = ""; setResult(null); return; }
     inputs[v.key] = { value: Number(raw), unit: $(`#unit-${v.key}`).value };
   }
+  for (const x of c.conditions || []) {  // optional: send only the ones filled in
+    if (x.kind === "choice") { inputs[x.key] = { value: 0, unit: $(`#cond-${x.key}`).value }; continue; }
+    const raw = $(`#cond-${x.key}`).value;
+    if (raw !== "") inputs[x.key] = { value: Number(raw), unit: $(`#cunit-${x.key}`).value };
+  }
   try {
     const res = await fetch(`/api/calculators/${c.id}/solve`, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -182,6 +193,28 @@ async function doCompute() {
     status.className = "status error";
     status.textContent = err.message === "Failed to fetch" ? "Offline: calculations need a connection." : err.message;
   }
+}
+
+// Optional conditions (e.g. operating T and P for actual gas volume). Never solved for.
+function conditionsBox(c) {
+  if (!c.conditions?.length) return "";
+  const rows = c.conditions.map((x) => {
+    const saved = state.values[x.key] || {};
+    if (x.kind === "choice") {
+      return el("div", { class: "row" }, el("span", { class: "name" }, x.name),
+        el("select", { id: `cond-${x.key}`, class: "wide", "aria-label": x.name,
+          onchange: (e) => { (state.values[x.key] ||= {}).unit = e.target.value; compute(); } },
+        ...x.units.map((u) => el("option", { value: u, selected: u === (saved.unit || x.units[0]) }, x.labels[u] || u))));
+    }
+    const input = el("input", { id: `cond-${x.key}`, type: "number", inputmode: "decimal", step: "any",
+      placeholder: "optional", "aria-label": x.name, value: saved.value ?? "",
+      oninput: (e) => { (state.values[x.key] ||= {}).value = e.target.value; compute(); } });
+    const unit = el("select", { id: `cunit-${x.key}`, "aria-label": `${x.name} unit`,
+      onchange: (e) => { (state.values[x.key] ||= {}).unit = e.target.value; compute(); } },
+    ...x.units.map((u) => el("option", { value: u, selected: u === (saved.unit || x.units[0]) }, unitLabel(u))));
+    return el("div", { class: "row" }, el("span", { class: "name" }, `${x.symbol} · ${x.name}`), input, unit);
+  });
+  return el("fieldset", { class: "conditions" }, el("legend", {}, "Operating conditions (for actual gas volume)"), ...rows);
 }
 
 // --- Fluid properties ---------------------------------------------------------------
@@ -465,12 +498,16 @@ function infoSection(title, ...children) {
 function calcInfo(c) {
   const vars = c.variables.map((v) => [`${v.symbol} — ${v.name}`, c.definitions[v.key] || "",
     v.units.length === 1 && v.units[0] === "dimensionless" ? "Dimensionless" : `Units: ${v.units.map(unitLabel).join(", ")}`]);
-  const consts = Object.entries(c.definitions).filter(([k]) => !c.variables.some((v) => v.key === k))
+  const conds = (c.conditions || []).map((x) => [`${x.symbol ? x.symbol + " — " : ""}${x.name} (optional)`,
+    c.definitions[x.key] || "", x.kind === "choice" ? `Options: ${x.units.map((u) => x.labels[u] || u).join("; ")}`
+      : `Units: ${x.units.map(unitLabel).join(", ")}`]);
+  const consts = Object.entries(c.definitions)
+    .filter(([k]) => !c.variables.some((v) => v.key === k) && !(c.conditions || []).some((x) => x.key === k))
     .map(([k, d]) => [k, d, ""]);
   return el("div", {},
     el("p", { class: "equation" }, c.equation),
     el("p", { class: "muted" }, c.description),
-    infoSection("Definitions", el("dl", { class: "defs" }, ...[...vars, ...consts].flatMap(([t, d, u]) =>
+    infoSection("Definitions", el("dl", { class: "defs" }, ...[...vars, ...conds, ...consts].flatMap(([t, d, u]) =>
       [el("dt", {}, t), el("dd", {}, d, u ? el("span", { class: "muted units" }, u) : "")]))),
     infoSection("Assumptions and validity", el("ul", {}, ...c.assumptions.map((a) => el("li", {}, a)))),
     c.notes.length ? infoSection("Notes", el("ul", {}, ...c.notes.map((n) => el("li", {}, n)))) : "",
@@ -582,7 +619,9 @@ function savedItem(item) {
       item.result.extras?.regime ? el("span", { class: "regime" }, item.result.extras.regime) : ""),
     el("p", { class: "muted" }, (calc?.name || item.calculator) + " · " +
       Object.entries(item.inputs).map(([k, x]) => {
-        const iv = calc?.variables.find((y) => y.key === k);
+        const cond = calc?.conditions?.find((y) => y.key === k);
+        if (cond?.kind === "choice") return cond.labels[x.unit] || x.unit;
+        const iv = calc?.variables.find((y) => y.key === k) || cond;
         return `${iv ? iv.symbol : k} = ${fmt(x.value)} ${unitLabel(x.unit || iv?.default_unit || "")}`;
       }).join(", ")),
     item.fluid ? el("p", { class: "fluid-line" }, "Fluid: ", fluidText(item.fluid, calc)) : "",
