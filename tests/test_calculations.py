@@ -105,3 +105,40 @@ def test_backup(tmp_path, monkeypatch):
     backup.main(str(tmp_path / "copy.db"))
     with sqlite3.connect(tmp_path / "copy.db") as con:
         assert con.execute("select count(*) from calculations").fetchone()[0] == 1
+
+
+def test_fluid_source_saved():
+    c = signed_in()
+    fluid = {"substance": "Water", "name": "Water / steam", "mode": "tp", "phase": "liquid",
+             "T": {"value": 25, "unit": "degC"}, "P": {"value": 1, "unit": "atm"}, "inputs": ["rho", "mu"]}
+    body = {"calculator": "reynolds", "name": "pipe", "solve_for": "Re", "fluid": fluid,
+            "inputs": {"rho": {"value": 997.048, "unit": "kg/m**3"}, "v": {"value": 2, "unit": "m/s"},
+                       "D": {"value": 0.05, "unit": "m"}, "mu": {"value": 0.890022, "unit": "mPa*s"}}}
+    saved = c.post("/api/calculations", json=body).json()
+    assert saved["fluid"]["substance"] == "Water" and saved["fluid"]["inputs"] == ["rho", "mu"]
+    assert saved["fluid"]["edited"] is False
+    assert c.get(f"/api/calculations/{saved['id']}").json()["fluid"]["T"] == {"value": 25, "unit": "degC"}
+    assert c.post("/api/calculations", json=GAS).json()["fluid"] is None
+
+
+def test_migration_keeps_existing_rows(tmp_path):
+    """Upgrading a database made before the fluid column keeps its calculations."""
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import text
+
+    url = f"sqlite:///{tmp_path / 'old.db'}"
+    database.configure(url)
+    cfg = Config()
+    cfg.set_main_option("script_location", str(database.MIGRATIONS))
+    with database.engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, "0001")
+        conn.execute(text("insert into users (username, password_hash, is_admin, created_at) "
+                          "values ('old', 'x', 1, '2026-12-13')"))
+        conn.execute(text("insert into calculations (user_id, name, notes, calculator, solve_for, inputs, "
+                          "output_unit, result_value, result_unit, result_extras, created_at, updated_at) values "
+                          "(1, 'old calc', '', 'ideal_gas', 'V', '{}', 'L', 22.4, 'L', '{}', '2026-12-13', '2026-12-13')"))
+    database.migrate()
+    with database.engine.connect() as conn:
+        assert conn.execute(text("select name, fluid from calculations")).one() == ("old calc", None)

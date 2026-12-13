@@ -47,7 +47,8 @@ and solve for any variable.
   `sqlite:////data/cheme.db`). `migrate()` runs Alembic to head at startup.
 - `app/models.py`: `User`, `LoginSession`, `Calculation`. A saved calculation keeps its
   inputs as entered (`{key: {value, unit}}`) plus the server-computed result, so step 4
-  can re-run it or lay it out as a table row. Schema change = edit models, then
+  can re-run it or lay it out as a table row. `fluid` (JSON, nullable) records the fluid
+  state that loaded some inputs (substance, phase, T, P, which inputs, edited flag). Schema change = edit models, then
   `alembic -c alembic.ini revision --autogenerate -m "..."`, check the file, commit it.
 - `app/auth.py`: scrypt hashes (stdlib), random session token in an HttpOnly, Secure,
   SameSite=Lax cookie (only its sha256 is stored). First account is admin and always

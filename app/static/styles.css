@@ -75,3 +75,24 @@ table.props td.pick input { width: 1.2rem; height: 1.2rem; min-height: 0; margin
 .send label.solve { margin-top: 0; }
 .send-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .send p { margin: 6px 0 0; }
+.fluid-src {
+  display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 6px 8px 12px; border-radius: 8px;
+  background: color-mix(in srgb, var(--brand) 12%, transparent); font-size: .9rem;
+}
+.fluid-src span { flex: 1; }
+.fluid-src.edited { background: color-mix(in srgb, var(--error) 10%, transparent); }
+.card .fluid-src button.x { min-height: 32px; padding: 0 10px; border: 0; background: transparent; font-size: 1.3rem; line-height: 1; }
+.fluid-line { font-size: .9rem; margin: 0 0 8px; }
+.state-panel { border-left: 3px solid var(--brand); padding-left: 10px; margin-top: 12px; }
+.panel-label { font-weight: 700; margin: 0 0 6px; color: var(--ok); }
+.card button.compare-btn { margin-top: 14px; width: 100%; }
+.send-row.with-from { grid-template-columns: auto 1fr auto; }
+.send-row select.from { width: auto; }
+table.props.compare td.num { font-size: .9rem; }
+table.props thead th { color: var(--muted); font-size: .85rem; padding-bottom: 2px; }
+table.props.compare th select, table.props.compare th .unit { display: block; width: 8rem; margin-top: 4px; font-weight: 400; }
+table.props.compare { font-size: .85rem; }
+table.props.compare th { font-size: .82rem; }
+table.props.compare td.num { padding-left: 10px; }
+table.props.compare th select { min-height: 32px; padding: 2px 6px; }
+.table-wrap { overflow-x: auto; margin-inline: -4px; padding-inline: 4px; }

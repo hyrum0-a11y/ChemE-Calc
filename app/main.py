@@ -193,10 +193,24 @@ def change_password(body: PasswordChange, user: User = Depends(current_user), db
 # --- Saved calculations ---------------------------------------------------------
 
 
+class FluidSource(BaseModel):
+    """The fluid state some inputs were loaded from (shown with the calculation)."""
+
+    substance: str = Field(max_length=64)
+    name: str = Field(default="", max_length=100)
+    mode: str = Field(default="tp", max_length=10)
+    phase: str = Field(default="", max_length=40)
+    T: InputValue | None = None
+    P: InputValue | None = None
+    inputs: list[str] = Field(default_factory=list, max_length=20)  # calculator keys filled from it
+    edited: bool = False  # a filled input was changed by hand afterwards
+
+
 class CalculationIn(SolveRequest):
     calculator: str
     name: str = Field(min_length=1, max_length=200)
     notes: str = Field(default="", max_length=5000)
+    fluid: FluidSource | None = None
 
 
 class CalculationPatch(BaseModel):
@@ -214,6 +228,7 @@ def _calc_json(c: Calculation) -> dict:
         "inputs": c.inputs,
         "output_unit": c.output_unit,
         "result": {"value": c.result_value, "unit": c.result_unit, "extras": c.result_extras},
+        "fluid": c.fluid,
         "created_at": _iso(c.created_at),
         "updated_at": _iso(c.updated_at),
     }
@@ -254,6 +269,7 @@ def save_calculation(body: CalculationIn, user: User = Depends(current_user), db
         result_value=r.value,
         result_unit=r.unit,
         result_extras=r.extras,
+        fluid=body.fluid.model_dump() if body.fluid else None,
     )
     db.add(c)
     db.commit()
