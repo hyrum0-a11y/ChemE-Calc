@@ -3,7 +3,7 @@
 const state = { calcs: [], current: null, solveFor: null, values: {}, result: null, user: null, signupOpen: false,
   subs: null, fluid: { substance: "Water", mode: "tp", phase: "liquid", T: { value: "25", unit: "degC" },
     P: { value: "1", unit: "atm" } }, propUnits: {}, propPick: null, sendTo: null, fluidSource: null,
-  compare: null, sendFrom: "A" };  // compare = second fluid state (B) when comparing
+  compare: null, sendFrom: "A", view: "calc" };  // view: "calc" or "info" (definitions)  // compare = second fluid state (B) when comparing
 const STATE_PROPS = new Set(["temperature", "pressure"]);
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -101,6 +101,10 @@ function select(id, preset) {
 
 function render() {
   const c = state.current;
+  if (state.view === "info") {
+    $("#calc").replaceChildren(el("div", { class: "card" }, calcPicker(c), viewSwitch(render), calcInfo(c)));
+    return;
+  }
   const solveSelect = el("select", { id: "solve-for", onchange: (e) => { state.solveFor = e.target.value; render(); } },
     ...c.variables.map((v) => el("option", { value: v.key, selected: v.key === state.solveFor }, `${v.symbol} — ${v.name}`)));
 
@@ -123,6 +127,7 @@ function render() {
 
   $("#calc").replaceChildren(el("div", { class: "card" },
     calcPicker(c),
+    viewSwitch(render),
     el("p", { class: "equation" }, c.equation),
     el("p", { class: "muted" }, c.description),
     el("label", { class: "solve", for: "solve-for" }, "Solve for"), solveSelect,
@@ -236,7 +241,10 @@ async function showProperties() {
   const panel = (f, label) => el("div", { class: label ? "state-panel" : "" },
     label ? el("p", { class: "panel-label" }, label) : "",
     substanceSelect(update, f), ...stateInputs(onState, f));
-  const draw = () => main.replaceChildren(el("div", { class: "card" },
+  const draw = () => state.view === "info"
+    ? main.replaceChildren(el("div", { class: "card" }, viewSwitch(() => { draw(); update(); }), propsInfo()))
+    : main.replaceChildren(el("div", { class: "card" },
+    viewSwitch(() => { draw(); update(); }),
     el("p", { class: "equation" }, "Fluid properties"),
     el("p", { class: "muted" }, "Water/steam (IAPWS-95) and 130+ other fluids, from CoolProp. Pressures are absolute."),
     panel(state.fluid, state.compare ? "A" : ""),
@@ -250,6 +258,7 @@ async function showProperties() {
   let t;
   function update() { clearTimeout(t); t = setTimeout(fetchProps, 150); }
   async function fetchProps() {
+    if (state.view === "info") return;
     const get = (f) => api("/api/properties", { method: "POST", body: fluidRequest(state.propUnits, f) })
       .then((r) => ({ r }), (err) => ({ err }));
     const [a, b] = await Promise.all([get(state.fluid), state.compare ? get(state.compare) : null]);
@@ -441,6 +450,44 @@ function loadPropsBox(c) {
   return box;
 }
 
+// --- Definitions & assumptions ------------------------------------------------------
+
+function viewSwitch(redraw) {
+  const tab = (id, label) => el("button", { type: "button", role: "tab", "aria-selected": String(state.view === id),
+    onclick: () => { if (state.view !== id) { state.view = id; redraw(); } } }, label);
+  return el("div", { class: "view-switch", role: "tablist" }, tab("calc", "Calculate"), tab("info", "Definitions & assumptions"));
+}
+
+function infoSection(title, ...children) {
+  return el("section", { class: "info" }, el("h2", {}, title), ...children);
+}
+
+function calcInfo(c) {
+  const vars = c.variables.map((v) => [`${v.symbol} — ${v.name}`, c.definitions[v.key] || "",
+    v.units.length === 1 && v.units[0] === "dimensionless" ? "Dimensionless" : `Units: ${v.units.map(unitLabel).join(", ")}`]);
+  const consts = Object.entries(c.definitions).filter(([k]) => !c.variables.some((v) => v.key === k))
+    .map(([k, d]) => [k, d, ""]);
+  return el("div", {},
+    el("p", { class: "equation" }, c.equation),
+    el("p", { class: "muted" }, c.description),
+    infoSection("Definitions", el("dl", { class: "defs" }, ...[...vars, ...consts].flatMap(([t, d, u]) =>
+      [el("dt", {}, t), el("dd", {}, d, u ? el("span", { class: "muted units" }, u) : "")]))),
+    infoSection("Assumptions and validity", el("ul", {}, ...c.assumptions.map((a) => el("li", {}, a)))),
+    c.notes.length ? infoSection("Notes", el("ul", {}, ...c.notes.map((n) => el("li", {}, n)))) : "",
+    c.references.length ? infoSection("References", el("ul", { class: "refs" }, ...c.references.map((r) => el("li", {}, r)))) : "");
+}
+
+function propsInfo() {
+  const s = state.subs;
+  return el("div", {},
+    el("p", { class: "equation" }, "Fluid properties"),
+    infoSection("Definitions", el("dl", { class: "defs" }, ...s.properties.flatMap((p) =>
+      [el("dt", {}, `${p.symbol} — ${p.name}`), el("dd", {}, p.definition,
+        el("span", { class: "muted units" }, p.units[0] === "dimensionless" ? "Dimensionless" : `Units: ${p.units.map(unitLabel).join(", ")}`))]))),
+    infoSection("Assumptions and validity", el("ul", {}, ...s.assumptions.map((a) => el("li", {}, a)))),
+    infoSection("References", el("ul", { class: "refs" }, ...s.references.map((r) => el("li", {}, r)))));
+}
+
 // --- Calculator and product pickers ----------------------------------------------
 
 function calcPicker(c) {
@@ -560,6 +607,7 @@ function openSaved(item) {
   const values = {};
   for (const [k, x] of Object.entries(item.inputs)) values[k] = { value: String(x.value), unit: x.unit };
   values[item.solve_for] = { unit: item.output_unit };
+  state.view = "calc";
   select(item.calculator, { solveFor: item.solve_for, values, fluid: item.fluid });
 }
 

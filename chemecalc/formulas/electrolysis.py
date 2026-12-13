@@ -86,6 +86,41 @@ def _energy_extras(v) -> dict[str, str]:
     return out
 
 
+# Definitions shared by the electrolysis calculators
+DEFS = {
+    "m": "Mass of the chosen product made during time t.",
+    "mdot": "Production rate (mass per time) of the chosen product for the whole cell line.",
+    "I": "DC current through each cell. Cells in series all carry the same current (the rectifier current).",
+    "t": "Time the current flows.",
+    "N": "Number of cells (electrolyser elements) in series on the same current. For bipolar electrolysers, count "
+         "every element.",
+    "M": "Molar mass of the product (Cl₂ 70.906, NaOH 39.997, H₂ 2.016, O₂ 31.998 g/mol).",
+    "z": "Electrons transferred per molecule (or formula unit) of product: 2 Cl⁻ → Cl₂ + 2e⁻ gives z = 2; "
+         "NaOH z = 1; H₂ z = 2; O₂ z = 4; Na z = 1; Cu²⁺ z = 2; Al³⁺ z = 3.",
+    "eff": "Current (Faradaic) efficiency: fraction of the charge that makes the chosen product. The rest goes to "
+           "side reactions.",
+    "V": "Average cell voltage at the terminals of one cell, at the operating current density and temperature.",
+    "w": "DC electrical energy per mass of product = cell voltage × charge per unit mass.",
+    "j": "Current density: current per active (projected) electrode or membrane area.",
+    "A": "Active electrode or membrane area per cell, as the projected (flat) area, not the true surface of a mesh "
+         "or coated electrode.",
+    "F": "Faraday constant, 96,485.332 C/mol: the charge of one mole of electrons.",
+}
+
+FARADAY_ASSUMPTIONS = (
+    "Constant current. If current varies, use the average current (I × t = total charge ∫I dt).",
+    "ε lumps all losses of charge. In chlor-alkali these are mainly O₂ evolution at the anode, hypochlorite or "
+    "chlorate formation, and OH⁻ back-migration through the membrane.",
+    "Chlor-alkali balance (Cl₂, NaOH, H₂ results): 2 NaCl + 2 H₂O → Cl₂ + H₂ + 2 NaOH, with the same ε for every "
+    "product. In real cells, anode (Cl₂) and cathode (NaOH) efficiencies differ slightly.",
+    "\"NaCl consumed\" is salt that reacts, not brine feed. Brine is only partly depleted per pass (e.g. about "
+    "300 → 200 g/L NaCl).",
+    "\"H₂O consumed\" is reaction water only. It excludes water carried through the membrane with Na⁺ (about 3.5–4.5 "
+    "mol H₂O per Na⁺) and water used to dilute caustic.",
+    "NaOH is on a 100 % basis. Membrane cells typically make about 32 wt % caustic.",
+    "Gas volumes are ideal at 0 °C and 1 atm (22.414 L/mol). Real Cl₂ occupies about 1.6 % less.",
+)
+
 EFF = Variable("eff", "Current (Faradaic) efficiency", "ε", "dimensionless", "percent", ("percent", "dimensionless"))
 CURRENT = Variable("I", "Current", "I", "A", "kA", ("kA", "A", "mA"))
 Z = Variable("z", "Electrons per molecule of product", "z", "dimensionless", "dimensionless", ("dimensionless",))
@@ -110,6 +145,10 @@ FARADAY = PowerLawFormula(
            "Membrane cells typically run at 95–97 % current efficiency."),
     presets=PRESETS,
     extras=_faraday_extras,
+    definitions={k: DEFS[k] for k in ("m", "I", "t", "M", "z", "eff", "F")},
+    assumptions=FARADAY_ASSUMPTIONS,
+    references=("O'Brien, Bommaraju & Hine, Handbook of Chlor-Alkali Technology (Springer, 2005).",
+                "Bard & Faulkner, Electrochemical Methods, Ch. 1."),
 )
 
 PRODUCTION_RATE = PowerLawFormula(
@@ -131,6 +170,11 @@ PRODUCTION_RATE = PowerLawFormula(
            "Rule of thumb: 1 kA for 1 h makes 1.323 kg Cl₂ per cell at 100 % efficiency."),
     presets=PRESETS,
     extras=_rate_extras,
+    definitions={k: DEFS[k] for k in ("mdot", "I", "N", "M", "z", "eff", "F")},
+    assumptions=("Steady operation; every cell has the same current efficiency.",
+                 "Cells are electrically in series, so the line current equals the cell current. Parallel circuits "
+                 "add their outputs.") + FARADAY_ASSUMPTIONS[1:],
+    references=("O'Brien, Bommaraju & Hine, Handbook of Chlor-Alkali Technology (Springer, 2005).",),
 )
 
 SPECIFIC_ENERGY = PowerLawFormula(
@@ -151,6 +195,17 @@ SPECIFIC_ENERGY = PowerLawFormula(
            "Rectifier and auxiliary losses (AC) come on top of this DC figure."),
     presets=PRESETS,
     extras=_energy_extras,
+    definitions={k: DEFS[k] for k in ("w", "V", "M", "z", "eff", "F")},
+    assumptions=(
+        "DC energy at the cell terminals only. It excludes rectifier and transformer losses (about 2–4 %), busbar "
+        "losses, and auxiliaries such as brine treatment, pumps, Cl₂ drying and compression, and caustic evaporation.",
+        "Uses the average cell voltage. Voltage rises with current density, falls with temperature, and creeps up as "
+        "membranes and coatings age.",
+        "The thermodynamic minimum for chlor-alkali is about 2.2 V (reversible). The difference from your cell voltage "
+        "is overpotentials plus ohmic losses.",
+        "\"Per t NaOH\" divides the same energy over the co-product caustic (100 % basis), as plants often quote it.",
+    ),
+    references=("O'Brien, Bommaraju & Hine, Handbook of Chlor-Alkali Technology (Springer, 2005).",),
 )
 
 CURRENT_DENSITY = PowerLawFormula(
@@ -166,5 +221,9 @@ CURRENT_DENSITY = PowerLawFormula(
     # 1 = I / (j * A)
     exponents={"I": 1, "j": -1, "A": -1},
     category="Electrolysis",
+    definitions={k: DEFS[k] for k in ("j", "I", "A")},
+    assumptions=("Uniform current distribution over the active area. Real cells have edge effects and gas-bubble "
+                 "shielding, so the local current density varies.",
+                 "Area is the projected active area, which is the basis datasheets and literature use."),
     notes=("Membrane chlor-alkali: typically 4–6 kA/m². Alkaline water electrolysis: 0.2–0.6 A/cm²; PEM: 1–3 A/cm².",),
 )

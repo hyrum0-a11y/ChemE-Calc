@@ -13,6 +13,8 @@ as an app (PWA), so a single codebase serves web and mobile.
   rate (t/day from current × cells), specific energy (kWh/t) and current density. Pick a
   product (Cl₂, NaOH, H₂, O₂, Na, Cu, Al) to fill z and M; Cl₂ results also show NaOH, H₂,
   salt and water use, and gas volume in Nm³.
+- **Definitions & assumptions**: every calculator (and the Properties tab) has a second
+  tab explaining each variable, when the formula is valid, and references.
 - **Fluid properties**: density, viscosity, Cp, k, enthalpy, saturation T/P and more
   for water/steam (IAPWS-95) and 130+ other fluids (air, N₂, CO₂, NH₃, hydrocarbons,
   alcohols, refrigerants...) at any temperature and pressure, or saturated. Tick

@@ -38,7 +38,9 @@ and solve for any variable.
     ones in `registry.py`. Optional per formula: `category` (groups the picker), `presets`
     (named input sets, first applied by default, e.g. product z and M), and `extras`
     (function of all values in SI → extra result lines, e.g. Reynolds regime, chlor-alkali
-    co-products).
+    co-products). Every formula must also give `definitions` (one per variable, plus
+    constants), `assumptions` and ideally `references`: the UI's "Definitions &
+    assumptions" tab shows them and a test fails if a variable has no definition.
   - `solver.py`: `solve(calc_id, solve_for, inputs, output_unit)`; raises `CalcError` on bad input.
   - `units.py`: the single shared pint `ureg`; add engineering unit aliases here.
   - `properties.py`: `lookup(substance, mode, T, P, phase, units)` via CoolProp (HEOS;

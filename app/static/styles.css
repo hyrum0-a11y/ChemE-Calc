@@ -100,3 +100,14 @@ select.calc-picker { font-weight: 600; margin-bottom: 12px; }
 dl.extras { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 10px 0 12px; font-size: .92rem; }
 dl.extras dt { color: var(--muted); }
 dl.extras dd { margin: 0; font-weight: 600; color: var(--ok); }
+.view-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-bottom: 14px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.card .view-switch button { border: 0; border-radius: 0; min-height: 40px; font-size: .9rem; background: var(--bg); color: var(--muted); }
+.card .view-switch button[aria-selected="true"] { background: var(--brand); color: #fff; font-weight: 600; }
+section.info h2 { font-size: 1.05rem; margin: 18px 0 6px; }
+section.info ul { padding-left: 18px; margin: 0; }
+section.info li { margin-bottom: 6px; line-height: 1.4; }
+dl.defs { margin: 0; }
+dl.defs dt { font-weight: 600; margin-top: 10px; }
+dl.defs dd { margin: 2px 0 0; line-height: 1.4; }
+dl.defs .units { display: block; font-size: .85rem; margin-top: 2px; }
+ul.refs { font-size: .9rem; color: var(--muted); }
