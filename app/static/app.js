@@ -17,7 +17,8 @@ function el(tag, attrs = {}, ...children) {
   return n;
 }
 
-const unitLabel = (u) => u === "dimensionless" ? "—" : u === "percent" ? "%"
+const unitLabel = (u) => u === "dimensionless" ? "—" : u === "percent" ? "%" : u === "g_0" ? "g (g₀)"
+  : u === "s_Isp" ? "s (Isp)"
   : u.replace(/deg([CFR])/, "°$1").replaceAll("**3", "³").replaceAll("**2", "²").replaceAll("*", "·").replace("lb_mol", "lbmol");
 
 function fmt(x) {
@@ -538,7 +539,7 @@ function presetPicker(c) {
   if (!c.presets?.length) return "";
   const current = c.presets.find(presetMatches);
   return el("div", {},
-    el("label", { class: "solve", for: "preset" }, "Product"),
+    el("label", { class: "solve", for: "preset" }, c.preset_label || "Product"),
     el("select", { id: "preset", onchange: (e) => {
       const p = c.presets.find((x) => x.id === e.target.value);
       if (!p) return;
@@ -547,7 +548,7 @@ function presetPicker(c) {
       render();
     } },
       ...c.presets.map((p) => el("option", { value: p.id, selected: p === current }, p.name)),
-      el("option", { value: "", selected: !current }, "Custom (enter z and M)")));
+      el("option", { value: "", selected: !current }, c.preset_custom || "Custom")));
 }
 
 // --- Saving ---------------------------------------------------------------------

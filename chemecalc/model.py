@@ -51,24 +51,20 @@ class Condition:
 ExtrasFn = Callable[[Mapping[str, Any]], dict[str, str]]
 
 
-@dataclass(frozen=True)
-class PowerLawFormula:
-    """A formula of the form  constant = prod(var_i ** exponent_i).
-
-    Any variable can be solved for in closed form, which covers many ChemE
-    relations (Reynolds, ideal gas, Prandtl, Nusselt correlations, ...).
-    """
+@dataclass(frozen=True, kw_only=True)
+class Formula:
+    """What every calculator has: its variables and the text the UI shows."""
 
     id: str
     name: str
     equation: str
     description: str
     variables: tuple[Variable, ...]
-    exponents: dict[str, float]
     category: str = "General"  # groups calculators in the picker
-    constant: str = "1"  # a pint expression, e.g. "molar_gas_constant"
     notes: tuple[str, ...] = field(default_factory=tuple)
     presets: tuple[Preset, ...] = field(default_factory=tuple)  # first one is applied by default
+    preset_label: str = "Product"  # label of the preset picker
+    preset_custom: str = "Custom (enter z and M)"  # its "no preset" option
     # "Definitions & assumptions" tab: what each variable means, when the formula is valid
     definitions: Mapping[str, str] = field(default_factory=dict)  # variable key (or constant) -> text
     assumptions: tuple[str, ...] = field(default_factory=tuple)
@@ -81,3 +77,28 @@ class PowerLawFormula:
             if v.key == key:
                 return v
         raise KeyError(key)
+
+
+@dataclass(frozen=True, kw_only=True)
+class PowerLawFormula(Formula):
+    """A formula of the form  constant = prod(var_i ** exponent_i).
+
+    Any variable can be solved for in closed form, which covers many ChemE
+    relations (Reynolds, ideal gas, Prandtl, Nusselt correlations, ...).
+    """
+
+    exponents: dict[str, float]
+    constant: str = "1"  # a pint expression, e.g. "molar_gas_constant"
+
+
+# Solves an ExplicitFormula: (solve_for, known values in each variable's `dimension`
+# unit) -> the unknown in its `dimension` unit. Raises CalcError for inputs with no answer.
+SolveFn = Callable[[str, Mapping[str, float]], float]
+
+
+@dataclass(frozen=True, kw_only=True)
+class ExplicitFormula(Formula):
+    """A formula that isn't a power law (e.g. a sum), with a hand-written solve for each
+    variable, e.g. rocket thrust F = mdot*ve + (Pe - Pa)*Ae."""
+
+    solve_fn: SolveFn = field(compare=False)

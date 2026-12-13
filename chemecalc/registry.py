@@ -1,13 +1,15 @@
 from chemecalc.formulas.electrolysis import CURRENT_DENSITY, FARADAY, PRODUCTION_RATE, SPECIFIC_ENERGY
 from chemecalc.formulas.ideal_gas import IDEAL_GAS
+from chemecalc.formulas.propulsion import ACCEL, THRUST
 from chemecalc.formulas.reynolds import REYNOLDS
-from chemecalc.model import PowerLawFormula
+from chemecalc.model import Formula
 
-CALCULATORS: dict[str, PowerLawFormula] = {f.id: f for f in (
-    REYNOLDS, IDEAL_GAS, FARADAY, PRODUCTION_RATE, SPECIFIC_ENERGY, CURRENT_DENSITY)}
+CALCULATORS: dict[str, Formula] = {f.id: f for f in (
+    REYNOLDS, IDEAL_GAS, FARADAY, PRODUCTION_RATE, SPECIFIC_ENERGY, CURRENT_DENSITY,
+    THRUST, ACCEL)}
 
 
-def get_calculator(calc_id: str) -> PowerLawFormula:
+def get_calculator(calc_id: str) -> Formula:
     try:
         return CALCULATORS[calc_id]
     except KeyError:
