@@ -2,7 +2,8 @@
 
 const state = { calcs: [], current: null, solveFor: null, values: {}, result: null, user: null, signupOpen: false,
   subs: null, fluid: { substance: "Water", mode: "tp", phase: "liquid", T: { value: "25", unit: "degC" },
-    P: { value: "1", unit: "atm" } }, propUnits: {} };
+    P: { value: "1", unit: "atm" } }, propUnits: {}, propPick: null, sendTo: null };
+const STATE_PROPS = new Set(["temperature", "pressure"]);
 const $ = (sel, root = document) => root.querySelector(sel);
 
 function el(tag, attrs = {}, ...children) {
@@ -132,6 +133,7 @@ function compute() {
 }
 
 async function doCompute() {
+  if (!$("#solve-for")) return; // user moved to another tab before the debounce fired
   const c = state.current;
   const status = $("#status");
   const out = $(`#in-${state.solveFor}`);
@@ -239,7 +241,15 @@ async function showProperties() {
 function propsTable(r, refresh) {
   const state_ = r.mode === "tp" ? r.phase
     : `${r.phase} at ${fmt(r.mode === "sat_t" ? r.P.value / 1000 : r.T.value - 273.15)} ${r.mode === "sat_t" ? "kPa" : "°C"}`;
+  // Properties some calculator can use get a checkbox; checked ones can be sent to an equation.
+  const linkable = new Set(state.calcs.flatMap((c) => c.variables.map((v) => v.property).filter(Boolean)));
+  state.propPick ||= new Set(linkable);
+  const send = sendBox(r, linkable);
   const rows = Object.entries(r.properties).map(([key, p]) => el("tr", {},
+    el("td", { class: "pick" }, linkable.has(key) && p.value != null
+      ? el("input", { type: "checkbox", "aria-label": `Send ${p.name}`, checked: state.propPick.has(key),
+          onchange: (e) => { e.target.checked ? state.propPick.add(key) : state.propPick.delete(key); send.refresh(); } })
+      : ""),
     el("th", { scope: "row" }, p.name, " ", el("span", { class: "muted" }, p.symbol)),
     el("td", { class: "num" }, p.value == null ? "—" : fmt(p.value)),
     el("td", {}, p.units.length > 1
@@ -249,13 +259,63 @@ function propsTable(r, refresh) {
   return el("div", {},
     el("p", { class: "status" }, "Phase: ", el("span", { class: "regime" }, state_)),
     ...r.warnings.map((w) => el("p", { class: "status error" }, w)),
+    send,
     el("table", { class: "props" }, el("tbody", {}, ...rows)),
     el("p", { class: "muted" }, `Source: ${r.source}. “—” means no model for this fluid or state.`));
 }
 
+// "Send to an equation": fill the checked properties into a calculator's matching inputs.
+function sendBox(r, linkable) {
+  const box = el("div", { class: "send" });
+  const avail = (key) => state.propPick.has(key) && r.properties[key]?.value != null;
+  box.refresh = () => {
+    const targets = state.calcs.map((c) => ({ c, vars: c.variables.filter((v) => v.property && avail(v.property)) }))
+      .filter((t) => t.vars.length);
+    if (!targets.length) {
+      box.replaceChildren(el("p", { class: "muted" },
+        linkable.size ? "Tick a property above (☑) to send it to an equation." : ""));
+      return;
+    }
+    if (!targets.some((t) => t.c.id === state.sendTo)) state.sendTo = targets[0].c.id;
+    const pick = targets.find((t) => t.c.id === state.sendTo);
+    box.replaceChildren(
+      el("label", { class: "solve" }, "Send ticked values to"),
+      el("div", { class: "send-row" },
+        el("select", { "aria-label": "Equation", onchange: (e) => { state.sendTo = e.target.value; box.refresh(); } },
+          ...targets.map((t) => el("option", { value: t.c.id, selected: t.c.id === state.sendTo }, t.c.name))),
+        el("button", { type: "button", class: "primary", onclick: () => sendTo(r, pick).catch((err) => {
+          box.append(el("p", { class: "status error" }, err.message)); }) }, "Send")),
+      el("p", { class: "muted" }, `Fills ${pick.vars.map((v) => v.symbol).join(", ")} in ${pick.c.equation}`));
+  };
+  box.refresh();
+  return box;
+}
+
+async function sendTo(r, { c, vars }) {
+  // Use each input's default unit unless the table already shows one the calculator offers.
+  const units = {};
+  for (const v of vars) {
+    const p = r.properties[v.property];
+    units[v.property] = v.units.includes(p.unit) ? p.unit : v.default_unit;
+  }
+  let res = r;
+  if (vars.some((v) => units[v.property] !== r.properties[v.property].unit)) {
+    res = await api("/api/properties", { method: "POST", body: fluidRequest(units) });
+  }
+  const values = {};
+  for (const v of vars) {
+    const p = res.properties[v.property];
+    values[v.key] = { value: String(Number(p.value.toPrecision(6))), unit: p.unit };
+  }
+  // Solve for the first input that wasn't filled (keeps e.g. "solve for V" when sending P and T).
+  const filled = new Set(vars.map((v) => v.key));
+  const solveFor = c.variables.find((v) => !filled.has(v.key))?.key || c.variables[0].key;
+  select(c.id, { solveFor, values });
+}
+
 // In a calculator: load linked variables (e.g. ρ and μ for Reynolds) from a fluid state.
 function loadPropsBox(c) {
-  const linked = c.variables.filter((v) => v.property);
+  const linked = c.variables.filter((v) => v.property && !STATE_PROPS.has(v.property));
   if (!linked.length) return "";
   const box = el("details", { class: "load-props", open: state.loadOpen || false,
     ontoggle: (e) => { state.loadOpen = e.target.open; if (e.target.open) fill(); } },

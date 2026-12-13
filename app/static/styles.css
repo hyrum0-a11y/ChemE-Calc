@@ -69,3 +69,9 @@ table.props tr + tr { border-top: 1px solid var(--border); }
 table.props select { min-height: 36px; padding: 4px 6px; font-size: .9rem; width: 6.5rem; }
 table.props th { font-size: .9rem; }
 .row select.wide { grid-column: 1 / -1; }
+table.props td.pick { width: 2rem; padding: 0 6px 0 0; }
+table.props td.pick input { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 0; accent-color: var(--brand); }
+.send { margin: 10px 0 4px; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--brand) 8%, transparent); }
+.send label.solve { margin-top: 0; }
+.send-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.send p { margin: 6px 0 0; }

@@ -64,7 +64,13 @@ class Prop:
     units: tuple[str, ...]  # suggested display units, first = default
 
 
+T_UNITS = ("degC", "K", "degF", "degR")
+P_UNITS = ("kPa", "Pa", "MPa", "bar", "atm", "psi")
+
 PROPERTIES: tuple[Prop, ...] = (
+    # The state itself (useful for saturated states, and to send T, P to calculators)
+    Prop("temperature", "Temperature", "T", "K", T_UNITS),
+    Prop("pressure", "Pressure (absolute)", "P", "Pa", P_UNITS),
     Prop("density", "Density", "ρ", "kg/m**3", ("kg/m**3", "g/cm**3", "lbm/ft**3")),
     Prop("viscosity", "Dynamic viscosity", "μ", "Pa*s", ("mPa*s", "Pa*s", "cP", "lbm/(ft*s)")),
     Prop("kinematic_viscosity", "Kinematic viscosity", "ν", "m**2/s", ("cSt", "m**2/s", "ft**2/s")),
@@ -84,9 +90,6 @@ PROPERTIES: tuple[Prop, ...] = (
     Prop("p_crit", "Critical pressure", "Pc", "Pa", ("MPa", "bar", "atm", "psi")),
 )
 PROPS = {p.key: p for p in PROPERTIES}
-
-T_UNITS = ("degC", "K", "degF", "degR")
-P_UNITS = ("kPa", "Pa", "MPa", "bar", "atm", "psi")
 
 # CoolProp output keys for properties that are a straight lookup at the state
 _COOLPROP_KEYS = {
@@ -175,7 +178,7 @@ def _lookup(
         raise CalcError(_explain(str(e), substance)) from None
 
     T_out, P_out = state.T(), state.p()
-    si: dict[str, float | None] = {}
+    si: dict[str, float | None] = {"temperature": T_out, "pressure": P_out}
     for key, cp_key in _COOLPROP_KEYS.items():
         si[key] = _try(lambda k=cp_key: state.keyed_output(CP.get_parameter_index(k)))
     si["kinematic_viscosity"] = si["viscosity"] / si["density"] if si["viscosity"] and si["density"] else None
