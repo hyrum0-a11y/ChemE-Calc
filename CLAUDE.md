@@ -33,7 +33,9 @@ and solve for any variable.
 
 - `chemecalc/`: pure-Python formula engine (pint for units). No web imports here, so
   steps 3–4 can reuse it.
-  - `model.py`: `Variable` and `PowerLawFormula` (constant = Π xᵢ^aᵢ, solvable for any xᵢ).
+  - `model.py`: `Variable`, `Formula` (shared fields) and two kinds: `PowerLawFormula` (constant = Π xᵢ^aᵢ,
+    solvable for any xᵢ) and `ExplicitFormula` (a hand-written `solve_fn` per variable, for sums such as
+    rocket thrust F = ṁ·vₑ + (Pₑ − Pₐ)·Aₑ). `preset_label`/`preset_custom` name the preset picker.
   - `formulas/*.py`: one file per formula (or family, e.g. `electrolysis.py`). Register new
     ones in `registry.py`. Optional per formula: `category` (groups the picker), `presets`
     (named input sets, first applied by default, e.g. product z and M), and `extras`
@@ -46,7 +48,8 @@ and solve for any variable.
   - `solver.py`: `solve(calc_id, solve_for, inputs, output_unit)`; raises `CalcError` on bad input.
   - `gas.py`: real-gas Z (CoolProp) and water saturation for standard/actual gas volumes.
   - `errors.py`: `CalcError` (re-exported by `solver`), kept apart to avoid import cycles.
-  - `units.py`: the single shared pint `ureg`; add engineering unit aliases here.
+  - `units.py`: the single shared pint `ureg`; add engineering unit aliases here (e.g. `s_Isp`,
+    seconds of specific impulse as a velocity; `g_0` is pint's standard gravity).
   - `properties.py`: `lookup(substance, mode, T, P, phase, units)` via CoolProp (HEOS;
     water = IAPWS-95). Modes `tp`, `sat_t`, `sat_p`. Missing models return `None`, not an
     error. CoolProp is imported lazily and calls are serialised with a lock. It adds

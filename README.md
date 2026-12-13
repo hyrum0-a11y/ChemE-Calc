@@ -15,6 +15,10 @@ as an app (PWA), so a single codebase serves web and mobile.
   salt and water use, and gas volumes: standard (Nm³ at 0 °C/1 atm and SCF at 60 °F/14.696
   psia) and, with optional operating T and P (gauge or absolute), actual m³/h and ACFM, dry
   or water-saturated. Real-gas Z for Cl₂, H₂ and O₂ comes from CoolProp.
+- **Propulsion**: rocket thrust F = ṁ·vₑ + (Pₑ − Pₐ)·Aₑ (solve for any variable; shows
+  kgf/lbf, Isp, pressure thrust, sea-level vs vacuum, nozzle expansion), and rocket
+  acceleration in g (a = N·ṁ·c/m) with real-engine presets (Merlin 1D, F-1, RD-180, Raptor 2,
+  RS-25, RL10, AJ10, Shuttle SRB, SPT-100, NSTAR), thrust-to-weight and net liftoff acceleration.
 - **Definitions & assumptions**: every calculator (and the Properties tab) has a second
   tab explaining each variable, when the formula is valid, and references.
 - **Fluid properties**: density, viscosity, Cp, k, enthalpy, saturation T/P and more

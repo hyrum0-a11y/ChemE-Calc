@@ -8,7 +8,7 @@ from typing import Mapping
 import pint
 
 from chemecalc.errors import CalcError
-from chemecalc.model import Condition, PowerLawFormula
+from chemecalc.model import Condition, ExplicitFormula, Formula
 from chemecalc.registry import get_calculator
 from chemecalc.units import Q_, ureg
 
@@ -27,7 +27,7 @@ class Result:
 Inputs = Mapping[str, tuple[float, str]]  # key -> (value, unit)
 
 
-def _to_quantity(formula: PowerLawFormula, key: str, value: float, unit: str) -> pint.Quantity:
+def _to_quantity(formula: Formula, key: str, value: float, unit: str) -> pint.Quantity:
     var = formula.var(key)
     unit = unit or var.default_unit
     try:
@@ -105,15 +105,22 @@ def solve(calc_id: str, solve_for: str, inputs: Inputs, output_unit: str | None 
         value, unit = inputs[key]
         known[key] = _to_quantity(formula, key, value, unit)
 
-    # constant = prod(x_i ** a_i)  =>  x_k = (constant / prod_{i!=k} x_i ** a_i) ** (1 / a_k)
-    rest = Q_(1.0, "dimensionless")
-    for key, q in known.items():
-        rest = rest * q ** formula.exponents[key]
-    constant = ureg(formula.constant)
-    a_k = formula.exponents[solve_for]
-    answer = ((constant / rest) ** (1.0 / a_k)).to_base_units()
-
     target = formula.var(solve_for)
+    if isinstance(formula, ExplicitFormula):
+        si_known = {k: float(q.to(formula.var(k).dimension).magnitude) for k, q in known.items()}
+        x = formula.solve_fn(solve_for, si_known)
+        if target.positive and not x > 0:
+            raise CalcError(f"No positive {target.name.lower()} fits these inputs; check them")
+        answer = Q_(x, target.dimension)
+    else:
+        # constant = prod(x_i ** a_i)  =>  x_k = (constant / prod_{i!=k} x_i ** a_i) ** (1 / a_k)
+        rest = Q_(1.0, "dimensionless")
+        for key, q in known.items():
+            rest = rest * q ** formula.exponents[key]
+        constant = ureg(formula.constant)
+        a_k = formula.exponents[solve_for]
+        answer = ((constant / rest) ** (1.0 / a_k)).to_base_units()
+
     si = answer.to(target.dimension)
     unit = output_unit or target.default_unit
     try:
