@@ -60,6 +60,8 @@ def test_every_calculator_documents_its_variables():
         assert c["assumptions"], c["id"]
         for v in c["variables"]:
             assert c["definitions"].get(v["key"]), (c["id"], v["key"])
+        for x in c["conditions"]:
+            assert c["definitions"].get(x["key"]), (c["id"], x["key"])
 
 
 def test_every_property_is_defined():

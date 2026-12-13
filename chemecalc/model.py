@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, Mapping
+from typing import Any, Callable, Mapping
 
 
 @dataclass(frozen=True)
@@ -27,9 +27,28 @@ class Preset:
     values: Mapping[str, tuple[float, str]]  # variable key -> (value, unit)
 
 
+@dataclass(frozen=True)
+class Condition:
+    """Optional input that is never solved for but refines the extra results, e.g. the
+    operating temperature and pressure a gas volume is reported at.
+
+    A quantity condition has a `dimension`; a choice condition has `dimension=None` and
+    its options' ids in `units` (the chosen id travels as the input's unit).
+    """
+
+    key: str
+    name: str
+    symbol: str
+    dimension: str | None
+    units: tuple[str, ...]  # suggested units (first = default), or the choice ids
+    default: tuple[float, str] | None = None  # prefilled value and unit; None = left blank
+    labels: Mapping[str, str] = field(default_factory=dict)  # choice id -> label shown
+
+
 # Extra results shown with a solution: gets every variable's value in its `dimension`
-# unit (inputs and the solved one) and returns {label: text}.
-ExtrasFn = Callable[[Mapping[str, float]], dict[str, str]]
+# unit (inputs and the solved one) and returns {label: text}. Conditions given are in the
+# mapping too: quantities in their `dimension` unit (pressures absolute), choices as their id.
+ExtrasFn = Callable[[Mapping[str, Any]], dict[str, str]]
 
 
 @dataclass(frozen=True)
@@ -55,6 +74,7 @@ class PowerLawFormula:
     assumptions: tuple[str, ...] = field(default_factory=tuple)
     references: tuple[str, ...] = field(default_factory=tuple)
     extras: ExtrasFn | None = field(default=None, compare=False)
+    conditions: tuple[Condition, ...] = field(default_factory=tuple)  # optional, feed `extras` only
 
     def var(self, key: str) -> Variable:
         for v in self.variables:

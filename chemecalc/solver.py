@@ -7,13 +7,10 @@ from typing import Mapping
 
 import pint
 
-from chemecalc.model import PowerLawFormula
+from chemecalc.errors import CalcError
+from chemecalc.model import Condition, PowerLawFormula
 from chemecalc.registry import get_calculator
 from chemecalc.units import Q_, ureg
-
-
-class CalcError(ValueError):
-    """Bad input: unknown variable, wrong units, non-physical value, ..."""
 
 
 @dataclass
@@ -43,6 +40,51 @@ def _to_quantity(formula: PowerLawFormula, key: str, value: float, unit: str) ->
     if var.positive and q.magnitude <= 0:
         raise CalcError(f"{var.name} must be greater than zero (absolute)")
     return q
+
+
+# Gauge pressure units: value + local atmospheric pressure = absolute pressure.
+GAUGE = {"psig": "psi", "barg": "bar", "kPag": "kPa"}
+P_ATM_KEY = "P_atm"  # a condition with this key sets the atmospheric pressure for gauge inputs
+STD_ATM = 101325.0  # Pa
+
+
+def _quantity(name: str, value: float, unit: str, dimension: str) -> float:
+    """value in `unit` -> magnitude in `dimension`, or CalcError."""
+    try:
+        q = Q_(float(value), unit)
+    except (pint.errors.UndefinedUnitError, pint.errors.DefinitionSyntaxError, AttributeError, TypeError, ValueError) as e:
+        raise CalcError(f"{name}: unknown unit '{unit}'") from e
+    if q.dimensionality != ureg(dimension).dimensionality:
+        raise CalcError(f"{name}: '{unit}' is not a unit of {dimension}")
+    return float(q.to(dimension).magnitude)
+
+
+def _conditions(conds: tuple[Condition, ...], inputs: Inputs) -> dict[str, object]:
+    """Parse the optional conditions present in `inputs` (pressures made absolute)."""
+    out: dict[str, object] = {}
+    p_atm = STD_ATM
+    by_key = {c.key: c for c in conds}
+    order = sorted((k for k in inputs if k in by_key), key=lambda k: k != P_ATM_KEY)  # P_atm first
+    for key in order:
+        c = by_key[key]
+        value, unit = inputs[key]
+        unit = unit or (c.default[1] if c.default else c.units[0])
+        if c.dimension is None:
+            if unit not in c.units:
+                raise CalcError(f"{c.name}: choose one of {', '.join(c.labels.get(u, u) for u in c.units)}")
+            out[key] = unit
+            continue
+        gauge = unit in GAUGE
+        m = _quantity(c.name, value, GAUGE.get(unit, unit), c.dimension)
+        if gauge:
+            m += p_atm
+        if m <= 0:
+            raise CalcError(f"{c.name} must be greater than zero (absolute)"
+                            + (" — check the atmospheric pressure" if gauge else ""))
+        if key == P_ATM_KEY:
+            p_atm = m
+        out[key] = m
+    return out
 
 
 def solve(calc_id: str, solve_for: str, inputs: Inputs, output_unit: str | None = None) -> Result:
@@ -90,5 +132,6 @@ def solve(calc_id: str, solve_for: str, inputs: Inputs, output_unit: str | None 
     if formula.extras:
         values = {k: float(q.to(formula.var(k).dimension).magnitude) for k, q in known.items()}
         values[solve_for] = result.si_value
+        values.update(_conditions(formula.conditions, inputs))
         result.extras.update(formula.extras(values))
     return result

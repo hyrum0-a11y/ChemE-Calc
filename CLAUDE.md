@@ -40,8 +40,12 @@ and solve for any variable.
     (function of all values in SI → extra result lines, e.g. Reynolds regime, chlor-alkali
     co-products). Every formula must also give `definitions` (one per variable, plus
     constants), `assumptions` and ideally `references`: the UI's "Definitions &
-    assumptions" tab shows them and a test fails if a variable has no definition.
+    assumptions" tab shows them and a test fails if a variable has no definition. Optional
+    `conditions` (`Condition`: quantity or choice, never solved for) feed `extras` only, e.g.
+    operating T/P for actual gas volume; gauge units (psig, kPag, barg) get `P_atm` added.
   - `solver.py`: `solve(calc_id, solve_for, inputs, output_unit)`; raises `CalcError` on bad input.
+  - `gas.py`: real-gas Z (CoolProp) and water saturation for standard/actual gas volumes.
+  - `errors.py`: `CalcError` (re-exported by `solver`), kept apart to avoid import cycles.
   - `units.py`: the single shared pint `ureg`; add engineering unit aliases here.
   - `properties.py`: `lookup(substance, mode, T, P, phase, units)` via CoolProp (HEOS;
     water = IAPWS-95). Modes `tp`, `sat_t`, `sat_p`. Missing models return `None`, not an
