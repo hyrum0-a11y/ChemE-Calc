@@ -31,3 +31,11 @@ jobs:
         run: |
           for i in $(seq 1 20); do curl -fs localhost:8200/api/health && exit 0; sleep 1; done
           docker compose logs; exit 1
+      - name: Database works in the container (volume is writable, migrations ran)
+        run: |
+          curl -fs -X POST localhost:8200/api/auth/signup -H 'Content-Type: application/json' \
+            -d '{"username":"ci-user","password":"ci-password"}'
+          docker compose restart web && sleep 3
+          for i in $(seq 1 20); do curl -fs localhost:8200/api/health && break; sleep 1; done
+          # The account survived the restart, so sign-up is now closed
+          curl -fs localhost:8200/api/auth/me | grep -q '"signup_open":false' || { docker compose logs; exit 1; }

@@ -8,5 +8,12 @@ services:
       # Only on localhost: the host's Caddy proxies cheme.hyrumjones.com here.
       # Ports taken on the Linode: 3000, 8000, 8100 (uslaw), 8300.
       - "127.0.0.1:8200:8000"
-    # Secrets live only in the server's .env (git-ignored, mode 600). Empty for now.
+    # Settings and secrets live only in the server's .env (git-ignored, mode 600).
     env_file: .env
+    volumes:
+      # SQLite database (accounts + saved calculations). Survives rebuilds and the
+      # autodeploy's image prune. Never run `docker compose down -v`: it deletes this.
+      - cheme-data:/data
+
+volumes:
+  cheme-data:

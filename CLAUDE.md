@@ -14,7 +14,9 @@ and solve for any variable.
 2. **Deploy**: Docker on Rum's Linode at cheme.hyrumjones.com, secrets in a server-side
    `.env`. Merging to `main` auto-deploys (server-side timer pulls `main`).
 3. **Accounts + shared DB**: login, saved calculations, one DB shared by web and phone.
-   Plan: PostgreSQL + SQLAlchemy/Alembic, in docker compose alongside the app.
+   (done) SQLite file in a Docker volume + SQLAlchemy/Alembic. Chosen over a Postgres
+   container to fit the 200 MB memory cap on a 1 GB Linode; switch later by setting
+   `DATABASE_URL` (models and migrations are portable).
 4. **Spreadsheet + Python**: spreadsheet-style tables and a Python API/package that
    reuse `chemecalc` formulas directly.
 
@@ -34,6 +36,16 @@ and solve for any variable.
   - `solver.py`: `solve(calc_id, solve_for, inputs, output_unit)`; raises `CalcError` on bad input.
   - `units.py`: the single shared pint `ureg`; add engineering unit aliases here.
 - `app/main.py`: FastAPI JSON API + serves `app/static/` (the PWA) at `/`.
+- `app/db.py`: engine from `DATABASE_URL` (default `sqlite:///cheme.db`; the image sets
+  `sqlite:////data/cheme.db`). `migrate()` runs Alembic to head at startup.
+- `app/models.py`: `User`, `LoginSession`, `Calculation`. A saved calculation keeps its
+  inputs as entered (`{key: {value, unit}}`) plus the server-computed result, so step 4
+  can re-run it or lay it out as a table row. Schema change = edit models, then
+  `alembic -c alembic.ini revision --autogenerate -m "..."`, check the file, commit it.
+- `app/auth.py`: scrypt hashes (stdlib), random session token in an HttpOnly, Secure,
+  SameSite=Lax cookie (only its sha256 is stored). First account is admin and always
+  allowed; more sign-ups only with `ALLOW_SIGNUP=true` in the server `.env`. Failed
+  logins throttled per username (in memory). `COOKIE_SECURE=false` for plain-http dev.
 - `app/static/`: vanilla JS, no build step. Bump `VERSION` in `sw.js` when static files change.
 - Calculations run server-side, so the PWA needs a connection (the shell loads offline).
 
@@ -80,8 +92,11 @@ hand-edit, check the other sites afterwards).
   public), `mem_limit: 200m`, `restart: unless-stopped`, reads `.env`.
 - Host Caddy (`/etc/caddy/Caddyfile`) has `cheme.hyrumjones.com { reverse_proxy
   127.0.0.1:8200 }` and handles HTTPS. Never add a Caddy container.
-- Secrets: `/root/cheme-calc/.env`, mode 600, git-ignored. None needed yet; list
-  new ones in `.env.example` (names only). The owner enters secret values themselves;
+- Data: named volume `cheme-calc_cheme-data` at `/data` (SQLite `cheme.db`). It survives
+  rebuilds and image prunes. Never run `docker compose down -v` (deletes it).
+  Backup: `cd /root/cheme-calc && docker compose exec web python -m app.backup /data/backup.db && docker compose cp web:/data/backup.db ~/cheme-backup-$(date +%F).db`
+- Settings: `/root/cheme-calc/.env`, mode 600, git-ignored. Only `ALLOW_SIGNUP` so far
+  (optional, default off); list new ones in `.env.example` (names only). The owner enters secret values themselves;
   never ask for them in chat, print them, or `cat` the file.
 - CI runs the same `docker compose up --build` and health check, so only merge PRs
   whose checks pass.

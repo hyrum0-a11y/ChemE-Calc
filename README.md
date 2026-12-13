@@ -9,6 +9,10 @@ as an app (PWA), so a single codebase serves web and mobile.
 - **Reynolds number** (Re = ρvD/μ): solve for any variable, shows laminar / transitional / turbulent.
 - **Ideal gas law** (PV = nRT): solve for any variable, °C/°F/K/°R, kPa/atm/psi/bar, L/m³/ft³, mol/lbmol.
 
+- **Accounts + saved calculations**: sign in, tap Save, and see your saved
+  calculations on any device (web or installed phone app). Open one to load it
+  back into the calculator, or rename / delete it.
+
 Mix units freely (e.g. density in lbm/ft³ with diameter in cm); everything is
 converted through [pint](https://pint.readthedocs.io/).
 
@@ -16,7 +20,7 @@ converted through [pint](https://pint.readthedocs.io/).
 
 1. **PWA calculators** (done)
 2. **Deploy** at https://cheme.hyrumjones.com in Docker on Linode; merging to `main` auto-deploys within ~2 minutes (see CLAUDE.md, "Deploy steps")
-3. Accounts + shared database (save and share calculations)
+3. **Accounts + shared database** (done): sign-in and saved calculations in one SQLite database on the server
 4. Spreadsheet-style tables and a Python API using the same formulas
 
 ## Run locally
@@ -24,7 +28,7 @@ converted through [pint](https://pint.readthedocs.io/).
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-uvicorn app.main:app --reload     # http://localhost:8000
+COOKIE_SECURE=false uvicorn app.main:app --reload   # http://localhost:8000, DB in ./cheme.db
 pytest
 ```
 
@@ -39,7 +43,9 @@ cp .env.example .env && docker compose up --build   # http://localhost:8200 (sam
 | Path | What |
 | --- | --- |
 | `chemecalc/` | Formula engine, pure Python, no web code. Reused by the API now, and by spreadsheets / Python API later. |
-| `app/main.py` | FastAPI: `GET /api/calculators`, `POST /api/calculators/{id}/solve`, serves the PWA. |
+| `app/main.py` | FastAPI: `GET /api/calculators`, `POST /api/calculators/{id}/solve`, `/api/auth/*`, `/api/calculations` (saved), serves the PWA. |
+| `app/db.py`, `app/models.py`, `app/migrations/` | SQLAlchemy database (SQLite file) and Alembic migrations, applied at startup. |
+| `app/auth.py` | Accounts: scrypt password hashes, session cookie, sign-up rules. |
 | `app/static/` | The PWA: plain HTML/CSS/JS, manifest, service worker, icons. No build step. |
 | `tests/` | pytest suite, run by CI on every PR. |
 | `docker-compose.yml`, `deploy/` | Server deploy: compose file, auto-deploy timer, one-time `setup.sh`. |
