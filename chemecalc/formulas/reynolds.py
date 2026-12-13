@@ -3,6 +3,7 @@ from chemecalc.model import PowerLawFormula, Variable
 REYNOLDS = PowerLawFormula(
     id="reynolds",
     name="Reynolds number",
+    category="Fluid flow",
     equation="Re = ρ·v·D / μ",
     description="Ratio of inertial to viscous forces; predicts laminar vs turbulent flow.",
     variables=(
@@ -17,6 +18,7 @@ REYNOLDS = PowerLawFormula(
     # 1 = rho * v * D / (mu * Re)
     exponents={"rho": 1, "v": 1, "D": 1, "mu": -1, "Re": -1},
     notes=("Pipe-flow regimes: laminar < 2300, transitional 2300–4000, turbulent > 4000.",),
+    extras=lambda v: {"regime": flow_regime(v["Re"])},
 )
 
 

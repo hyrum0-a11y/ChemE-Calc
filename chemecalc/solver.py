@@ -7,7 +7,6 @@ from typing import Mapping
 
 import pint
 
-from chemecalc.formulas.reynolds import flow_regime
 from chemecalc.model import PowerLawFormula
 from chemecalc.registry import get_calculator
 from chemecalc.units import Q_, ureg
@@ -88,7 +87,8 @@ def solve(calc_id: str, solve_for: str, inputs: Inputs, output_unit: str | None 
         si_value=float(si.magnitude),
         si_unit=target.dimension,
     )
-    if calc_id == "reynolds":
-        re = result.si_value if solve_for == "Re" else known["Re"].magnitude
-        result.extras["regime"] = flow_regime(re)
+    if formula.extras:
+        values = {k: float(q.to(formula.var(k).dimension).magnitude) for k, q in known.items()}
+        values[solve_for] = result.si_value
+        result.extras.update(formula.extras(values))
     return result

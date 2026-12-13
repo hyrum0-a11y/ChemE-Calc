@@ -3,6 +3,7 @@ from chemecalc.model import PowerLawFormula, Variable
 IDEAL_GAS = PowerLawFormula(
     id="ideal_gas",
     name="Ideal gas law",
+    category="Gases",
     equation="P·V = n·R·T",
     description="Relates pressure, volume, amount and temperature of an ideal gas.",
     variables=(

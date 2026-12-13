@@ -55,5 +55,8 @@ class Calculation(Base):
     result_value: Mapped[float] = mapped_column(Float)
     result_unit: Mapped[str] = mapped_column(String(64))
     result_extras: Mapped[dict] = mapped_column(JSON, default=dict)
+    # Where loaded inputs came from, e.g. {"substance": "Water", "name": "Water / steam",
+    # "phase": "liquid", "T": {...}, "P": {...}, "inputs": ["rho", "mu"]}. None if typed in.
+    fluid: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
