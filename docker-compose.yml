@@ -2,8 +2,9 @@ services:
   web:
     build: .
     restart: unless-stopped
-    # The Linode has 1 GB shared with other sites; cap this app so it can't starve them
-    mem_limit: 200m
+    # The Linode has 1 GB shared with other sites; cap this app so it can't starve them.
+    # ~165 MB in use with CoolProp loaded (it keeps every fluid's data in memory).
+    mem_limit: 300m
     ports:
       # Only on localhost: the host's Caddy proxies cheme.hyrumjones.com here.
       # Ports taken on the Linode: 3000, 8000, 8100 (uslaw), 8300.

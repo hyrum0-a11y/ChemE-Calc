@@ -1,6 +1,8 @@
 "use strict";
 
-const state = { calcs: [], current: null, solveFor: null, values: {}, result: null, user: null, signupOpen: false };
+const state = { calcs: [], current: null, solveFor: null, values: {}, result: null, user: null, signupOpen: false,
+  subs: null, fluid: { substance: "Water", mode: "tp", phase: "liquid", T: { value: "25", unit: "degC" },
+    P: { value: "1", unit: "atm" } }, propUnits: {} };
 const $ = (sel, root = document) => root.querySelector(sel);
 
 function el(tag, attrs = {}, ...children) {
@@ -54,10 +56,12 @@ async function init() {
   for (const c of state.calcs) {
     tabs.append(el("button", { role: "tab", "data-id": c.id, onclick: () => select(c.id) }, c.name));
   }
+  tabs.append(el("button", { role: "tab", "data-id": "properties", onclick: () => showProperties() }, "Properties"));
   tabs.append(el("button", { role: "tab", "data-id": "saved", onclick: () => showSaved() }, "Saved"));
   $("#account-btn").addEventListener("click", () => showAccount());
   const h = location.hash.slice(1);
   if (h === "saved") showSaved();
+  else if (h === "properties") showProperties();
   else if (h === "account") showAccount();
   else select(h || state.calcs[0].id);
 }
@@ -112,6 +116,7 @@ function render() {
     el("p", { class: "equation" }, c.equation),
     el("p", { class: "muted" }, c.description),
     el("label", { class: "solve", for: "solve-for" }, "Solve for"), solveSelect,
+    loadPropsBox(c),
     ...rows,
     el("div", { id: "status", class: "status" }),
     saveBox(),
@@ -155,6 +160,135 @@ async function doCompute() {
     status.className = "status error";
     status.textContent = err.message === "Failed to fetch" ? "Offline: calculations need a connection." : err.message;
   }
+}
+
+// --- Fluid properties ---------------------------------------------------------------
+
+async function loadSubstances() {
+  if (!state.subs) state.subs = await api("/api/substances");
+  return state.subs;
+}
+
+function substanceSelect(onchange) {
+  const f = state.fluid;
+  const opt = (s) => el("option", { value: s.id, selected: s.id === f.substance }, s.name);
+  return el("select", { "aria-label": "Substance", onchange: (e) => { f.substance = e.target.value; onchange(); } },
+    el("optgroup", { label: "Common" }, ...state.subs.substances.filter((s) => s.common).map(opt)),
+    el("optgroup", { label: "All fluids" }, ...state.subs.substances.filter((s) => !s.common).map(opt)));
+}
+
+// State inputs (mode, phase, T, P) shared by the Properties tab and the calculator loader.
+function stateInputs(onchange) {
+  const f = state.fluid;
+  const field = (key, label, units) => {
+    const show = f.mode === "tp" || (key === "T" ? f.mode === "sat_t" : f.mode === "sat_p");
+    if (!show) return "";
+    return el("div", { class: "row" },
+      el("span", { class: "name" }, label),
+      el("input", { type: "number", inputmode: "decimal", step: "any", value: f[key].value, "aria-label": label,
+        oninput: (e) => { f[key].value = e.target.value; onchange(); } }),
+      el("select", { "aria-label": `${label} unit`, onchange: (e) => { f[key].unit = e.target.value; onchange(); } },
+        ...units.map((u) => el("option", { value: u, selected: u === f[key].unit }, unitLabel(u)))));
+  };
+  const rerender = (fn) => (e) => { fn(e.target.value); onchange(true); };
+  return [
+    el("div", { class: "row" },
+      el("span", { class: "name" }, "State"),
+      el("select", { "aria-label": "State", class: f.mode === "tp" ? "wide" : false, onchange: rerender((v) => { f.mode = v; }) },
+        ...[["tp", "Temperature + pressure"], ["sat_t", "Saturated, at temperature"], ["sat_p", "Saturated, at pressure"]]
+          .map(([v, t]) => el("option", { value: v, selected: f.mode === v }, t))),
+      f.mode === "tp" ? "" : el("select", { "aria-label": "Phase", onchange: rerender((v) => { f.phase = v; }) },
+        el("option", { value: "liquid", selected: f.phase === "liquid" }, "liquid"),
+        el("option", { value: "vapor", selected: f.phase === "vapor" }, "vapor"))),
+    field("T", "Temperature", state.subs.t_units),
+    field("P", "Pressure (absolute)", state.subs.p_units),
+  ];
+}
+
+function fluidRequest(units) {
+  const f = state.fluid;
+  const num = (x) => x.value === "" ? null : { value: Number(x.value), unit: x.unit };
+  return { substance: f.substance, mode: f.mode, phase: f.phase, T: num(f.T), P: num(f.P), units };
+}
+
+async function showProperties() {
+  setTab("properties");
+  const main = $("#calc");
+  try { await loadSubstances(); } catch (err) {
+    main.replaceChildren(el("p", { class: "status error" }, err.message)); return;
+  }
+  const out = el("div", { id: "props-out" });
+  const draw = () => main.replaceChildren(el("div", { class: "card" },
+    el("p", { class: "equation" }, "Fluid properties"),
+    el("p", { class: "muted" }, "Water/steam (IAPWS-95) and 130+ other fluids, from CoolProp. Pressures are absolute."),
+    substanceSelect(update), ...stateInputs((structural) => { if (structural) draw(); update(); }), out));
+  let t;
+  function update() { clearTimeout(t); t = setTimeout(fetchProps, 150); }
+  async function fetchProps() {
+    try {
+      const r = await api("/api/properties", { method: "POST", body: fluidRequest(state.propUnits) });
+      out.replaceChildren(propsTable(r, fetchProps));
+    } catch (err) {
+      out.replaceChildren(el("p", { class: "status error" }, err.message));
+    }
+  }
+  draw();
+  fetchProps();
+}
+
+function propsTable(r, refresh) {
+  const state_ = r.mode === "tp" ? r.phase
+    : `${r.phase} at ${fmt(r.mode === "sat_t" ? r.P.value / 1000 : r.T.value - 273.15)} ${r.mode === "sat_t" ? "kPa" : "°C"}`;
+  const rows = Object.entries(r.properties).map(([key, p]) => el("tr", {},
+    el("th", { scope: "row" }, p.name, " ", el("span", { class: "muted" }, p.symbol)),
+    el("td", { class: "num" }, p.value == null ? "—" : fmt(p.value)),
+    el("td", {}, p.units.length > 1
+      ? el("select", { "aria-label": `${p.name} unit`, onchange: (e) => { state.propUnits[key] = e.target.value; refresh(); } },
+          ...p.units.map((u) => el("option", { value: u, selected: u === p.unit }, unitLabel(u))))
+      : unitLabel(p.unit))));
+  return el("div", {},
+    el("p", { class: "status" }, "Phase: ", el("span", { class: "regime" }, state_)),
+    ...r.warnings.map((w) => el("p", { class: "status error" }, w)),
+    el("table", { class: "props" }, el("tbody", {}, ...rows)),
+    el("p", { class: "muted" }, `Source: ${r.source}. “—” means no model for this fluid or state.`));
+}
+
+// In a calculator: load linked variables (e.g. ρ and μ for Reynolds) from a fluid state.
+function loadPropsBox(c) {
+  const linked = c.variables.filter((v) => v.property);
+  if (!linked.length) return "";
+  const box = el("details", { class: "load-props", open: state.loadOpen || false,
+    ontoggle: (e) => { state.loadOpen = e.target.open; if (e.target.open) fill(); } },
+    el("summary", {}, `Load ${linked.map((v) => v.symbol).join(", ")} from a fluid`));
+  const body = el("div", {});
+  const msg = el("p", { class: "status" });
+  async function fill() {
+    try { await loadSubstances(); } catch (err) { msg.textContent = err.message; return; }
+    body.replaceChildren(substanceSelect(() => {}), ...stateInputs((s) => s && fill()),
+      el("button", { type: "button", class: "primary", onclick: load }, "Load values"), msg);
+  }
+  async function load() {
+    const targets = linked.filter((v) => v.key !== state.solveFor);
+    const units = Object.fromEntries(targets.map((v) => [v.property, $(`#unit-${v.key}`).value]));
+    try {
+      const r = await api("/api/properties", { method: "POST", body: fluidRequest(units) });
+      const missing = [];
+      for (const v of targets) {
+        const p = r.properties[v.property];
+        if (p.value == null) { missing.push(v.name); continue; }
+        const val = String(Number(p.value.toPrecision(6)));
+        (state.values[v.key] ||= {}).value = val;
+        state.values[v.key].unit = p.unit;
+        $(`#in-${v.key}`).value = val;
+      }
+      msg.className = missing.length ? "status error" : "status";
+      msg.textContent = missing.length ? `No model for: ${missing.join(", ")}` : `Loaded (${r.phase}).`;
+      compute();
+    } catch (err) { msg.className = "status error"; msg.textContent = err.message; }
+  }
+  box.append(body);
+  if (state.loadOpen) fill();
+  return box;
 }
 
 // --- Saving ---------------------------------------------------------------------

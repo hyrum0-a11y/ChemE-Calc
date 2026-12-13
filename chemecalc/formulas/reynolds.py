@@ -7,10 +7,12 @@ REYNOLDS = PowerLawFormula(
     description="Ratio of inertial to viscous forces; predicts laminar vs turbulent flow.",
     variables=(
         Variable("Re", "Reynolds number", "Re", "dimensionless", "dimensionless", ("dimensionless",)),
-        Variable("rho", "Density", "ρ", "kg/m**3", "kg/m**3", ("kg/m**3", "g/cm**3", "lbm/ft**3")),
+        Variable("rho", "Density", "ρ", "kg/m**3", "kg/m**3", ("kg/m**3", "g/cm**3", "lbm/ft**3"),
+                 property="density"),
         Variable("v", "Velocity", "v", "m/s", "m/s", ("m/s", "cm/s", "ft/s", "km/h", "mph")),
         Variable("D", "Characteristic length (pipe diameter)", "D", "m", "m", ("m", "cm", "mm", "in", "ft")),
-        Variable("mu", "Dynamic viscosity", "μ", "Pa*s", "Pa*s", ("Pa*s", "mPa*s", "cP", "P", "lbm/(ft*s)")),
+        Variable("mu", "Dynamic viscosity", "μ", "Pa*s", "Pa*s", ("Pa*s", "mPa*s", "cP", "P", "lbm/(ft*s)"),
+                 property="viscosity"),
     ),
     # 1 = rho * v * D / (mu * Re)
     exponents={"rho": 1, "v": 1, "D": 1, "mu": -1, "Re": -1},

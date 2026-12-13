@@ -58,3 +58,14 @@ ul.saved { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 .saved-result { font-size: 1.15rem; font-weight: 700; color: var(--ok); margin: 6px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .notes-text { white-space: pre-wrap; margin: 0 0 8px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+details.load-props { margin-top: 12px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+details.load-props summary { cursor: pointer; font-weight: 600; color: var(--ok); min-height: 32px; display: flex; align-items: center; }
+details.load-props button { margin-top: 12px; }
+table.props { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: .95rem; }
+table.props th { text-align: left; font-weight: 500; padding: 6px 6px 6px 0; }
+table.props td { padding: 4px 0 4px 6px; }
+table.props td.num { text-align: right; font-weight: 700; color: var(--ok); white-space: nowrap; }
+table.props tr + tr { border-top: 1px solid var(--border); }
+table.props select { min-height: 36px; padding: 4px 6px; font-size: .9rem; width: 6.5rem; }
+table.props th { font-size: .9rem; }
+.row select.wide { grid-column: 1 / -1; }

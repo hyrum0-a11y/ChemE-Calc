@@ -14,6 +14,7 @@ class Variable:
     default_unit: str
     units: tuple[str, ...]  # suggested units shown in the UI; any compatible unit works
     positive: bool = True  # value must be > 0 (in absolute terms, e.g. Kelvin)
+    property: str | None = None  # key in chemecalc.properties.PROPS this can be loaded from
 
 
 @dataclass(frozen=True)
