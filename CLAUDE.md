@@ -39,8 +39,9 @@ and solve for any variable.
     water = IAPWS-95). Modes `tp`, `sat_t`, `sat_p`. Missing models return `None`, not an
     error. CoolProp is imported lazily and calls are serialised with a lock. It adds
     ~65 MB RAM, hence `mem_limit: 300m`.
-  - A `Variable` with `property="density"` (a key in `properties.PROPS`) gets a
-    "Load from a fluid" box in its calculator automatically.
+  - A `Variable` with `property="density"` (a key in `properties.PROPS`) is a target of
+    the Properties tab's "Send ticked values to" picker, and gets a "Load from a fluid"
+    box in its calculator (except `temperature`/`pressure`, which are the state itself).
 - `app/main.py`: FastAPI JSON API + serves `app/static/` (the PWA) at `/`.
 - `app/db.py`: engine from `DATABASE_URL` (default `sqlite:///cheme.db`; the image sets
   `sqlite:////data/cheme.db`). `migrate()` runs Alembic to head at startup.

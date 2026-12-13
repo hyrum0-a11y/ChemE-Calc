@@ -11,8 +11,9 @@ as an app (PWA), so a single codebase serves web and mobile.
 
 - **Fluid properties**: density, viscosity, Cp, k, enthalpy, saturation T/P and more
   for water/steam (IAPWS-95) and 130+ other fluids (air, N₂, CO₂, NH₃, hydrocarbons,
-  alcohols, refrigerants...) at any temperature and pressure, or saturated. In the
-  Reynolds calculator, "Load ρ, μ from a fluid" fills them in. Data from
+  alcohols, refrigerants...) at any temperature and pressure, or saturated. Tick
+  properties and "Send" them to an equation (e.g. ρ, μ → Reynolds; T, P → ideal
+  gas), or use "Load ρ, μ from a fluid" inside the Reynolds calculator. Data from
   [CoolProp](http://www.coolprop.org/).
 - **Accounts + saved calculations**: sign in, tap Save, and see your saved
   calculations on any device (web or installed phone app). Open one to load it

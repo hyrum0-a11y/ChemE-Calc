@@ -114,3 +114,24 @@ def test_api(client):
     calcs = {c["id"]: c for c in client.get("/api/calculators").json()}
     links = {v["key"]: v["property"] for v in calcs["reynolds"]["variables"]}
     assert links["rho"] == "density" and links["mu"] == "viscosity" and links["v"] is None
+
+
+def test_state_is_returned_as_properties():
+    r = lookup("Water", "sat_p", P=(1, "atm"), phase="liquid", units={"temperature": "degC", "pressure": "kPa"})
+    assert val(r, "temperature") == pytest.approx(99.97, abs=0.01)
+    assert val(r, "pressure") == pytest.approx(101.325, abs=1e-3)
+
+
+def test_calculator_links_point_at_real_properties():
+    from chemecalc import CALCULATORS
+    from chemecalc.properties import PROPS
+    from chemecalc.units import ureg
+
+    linked = 0
+    for calc in CALCULATORS.values():
+        for v in calc.variables:
+            if v.property:
+                linked += 1
+                p = PROPS[v.property]
+                assert ureg(p.si_unit).dimensionality == ureg(v.dimension).dimensionality, (calc.id, v.key)
+    assert linked >= 4  # Reynolds rho, mu; ideal gas P, T
