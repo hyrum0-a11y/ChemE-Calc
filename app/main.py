@@ -59,6 +59,9 @@ def list_calculators() -> list[dict]:
             "equation": f.equation,
             "description": f.description,
             "notes": list(f.notes),
+            "definitions": dict(f.definitions),
+            "assumptions": list(f.assumptions),
+            "references": list(f.references),
             "variables": [
                 {
                     "key": v.key,
@@ -107,8 +110,11 @@ class PropertyRequest(BaseModel):
 def list_substances() -> dict:
     return {
         "substances": props.substances(),
-        "properties": [{"key": p.key, "name": p.name, "symbol": p.symbol, "units": list(p.units)}
+        "properties": [{"key": p.key, "name": p.name, "symbol": p.symbol, "units": list(p.units),
+                        "si_unit": p.si_unit, "definition": props.DEFINITIONS.get(p.key, "")}
                        for p in props.PROPERTIES],
+        "assumptions": list(props.ASSUMPTIONS),
+        "references": list(props.REFERENCES),
         "t_units": list(props.T_UNITS),
         "p_units": list(props.P_UNITS),
     }

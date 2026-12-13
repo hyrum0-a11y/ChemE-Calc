@@ -50,6 +50,10 @@ class PowerLawFormula:
     constant: str = "1"  # a pint expression, e.g. "molar_gas_constant"
     notes: tuple[str, ...] = field(default_factory=tuple)
     presets: tuple[Preset, ...] = field(default_factory=tuple)  # first one is applied by default
+    # "Definitions & assumptions" tab: what each variable means, when the formula is valid
+    definitions: Mapping[str, str] = field(default_factory=dict)  # variable key (or constant) -> text
+    assumptions: tuple[str, ...] = field(default_factory=tuple)
+    references: tuple[str, ...] = field(default_factory=tuple)
     extras: ExtrasFn | None = field(default=None, compare=False)
 
     def var(self, key: str) -> Variable:

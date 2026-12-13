@@ -53,3 +53,16 @@ def test_every_suggested_unit_is_valid():
             assert v.default_unit in v.units
             for u in v.units:
                 assert ureg(u).dimensionality == ureg(v.dimension).dimensionality, (calc.id, v.key, u)
+
+
+def test_every_calculator_documents_its_variables():
+    for c in client.get("/api/calculators").json():
+        assert c["assumptions"], c["id"]
+        for v in c["variables"]:
+            assert c["definitions"].get(v["key"]), (c["id"], v["key"])
+
+
+def test_every_property_is_defined():
+    from chemecalc.properties import DEFINITIONS, PROPERTIES
+
+    assert {p.key for p in PROPERTIES} == set(DEFINITIONS)

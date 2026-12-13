@@ -91,6 +91,51 @@ PROPERTIES: tuple[Prop, ...] = (
 )
 PROPS = {p.key: p for p in PROPERTIES}
 
+# "Definitions & assumptions" tab of the Properties view
+DEFINITIONS: dict[str, str] = {
+    "temperature": "State temperature (entered, or the saturation temperature for a saturated state).",
+    "pressure": "State pressure, absolute (entered, or the vapour pressure for a saturated state).",
+    "density": "Mass per unit volume.",
+    "viscosity": "Dynamic (absolute) viscosity: shear stress / shear rate.",
+    "kinematic_viscosity": "ν = μ / ρ. 1 cSt = 1 mm²/s.",
+    "conductivity": "Thermal conductivity: heat flux per temperature gradient.",
+    "cp": "Specific heat capacity at constant pressure, ∂h/∂T at constant P.",
+    "cv": "Specific heat capacity at constant volume, ∂u/∂T at constant V.",
+    "prandtl": "Pr = Cp·μ / k: momentum vs thermal diffusivity.",
+    "enthalpy": "Specific enthalpy relative to the model's reference state. Only differences are meaningful, and "
+                "only within the same fluid.",
+    "entropy": "Specific entropy relative to the model's reference state. Only differences are meaningful.",
+    "speed_of_sound": "Thermodynamic speed of sound.",
+    "surface_tension": "Liquid–vapour surface tension. Only defined for saturated states.",
+    "z": "Compressibility factor Z = P / (ρ_molar·R·T). Z = 1 for an ideal gas, so Z shows how far the ideal gas "
+         "law is off.",
+    "molar_mass": "Mass per mole of the fluid.",
+    "t_sat": "Boiling (saturation) temperature at the state pressure. Blank above the critical pressure.",
+    "p_sat": "Vapour (saturation) pressure at the state temperature. Blank above the critical temperature.",
+    "t_crit": "Critical temperature: above it there is no distinct liquid and vapour.",
+    "p_crit": "Critical pressure.",
+}
+
+ASSUMPTIONS: tuple[str, ...] = (
+    "Pure fluids only, from CoolProp's Helmholtz-energy equations of state (HEOS). Water uses IAPWS-95 with the "
+    "IAPWS viscosity and conductivity formulations.",
+    "Mixtures and solutions are not covered: brine (NaCl solution), caustic (NaOH solution), acids, and wet or "
+    "chlorine-laden gases need separate data. Air is treated as a pseudo-pure fluid (dry air).",
+    "Liquid, vapour and supercritical states only. Solids (such as ice) are rejected.",
+    "\"Temperature + pressure\" gives a single-phase state. Exactly on the saturation line, choose a saturated "
+    "state instead to pick liquid or vapour.",
+    "Values outside a model's valid range are extrapolated, and the page warns you. Transport properties "
+    "(viscosity, conductivity) are usually less accurate than density or heat capacity.",
+    "\"—\" means CoolProp has no model for that property of that fluid (e.g. acetone viscosity).",
+    "Pressures are absolute.",
+)
+
+REFERENCES: tuple[str, ...] = (
+    "Bell, Wronski, Quoilin & Lemort, \"Pure and Pseudo-pure Fluid Thermophysical Property Evaluation and the "
+    "Open-Source Thermophysical Property Library CoolProp\", Ind. Eng. Chem. Res. 53 (2014) 2498–2508.",
+    "Wagner & Pruß, IAPWS-95 formulation for water, J. Phys. Chem. Ref. Data 31 (2002) 387.",
+)
+
 # CoolProp output keys for properties that are a straight lookup at the state
 _COOLPROP_KEYS = {
     "density": "Dmass", "viscosity": "V", "conductivity": "L", "cp": "Cpmass", "cv": "Cvmass",
