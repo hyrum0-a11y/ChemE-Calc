@@ -19,6 +19,7 @@ from app.auth import (current_user, end_session, hash_password, optional_user, s
 from app.db import get_db
 from app.models import Calculation, User
 from chemecalc import CALCULATORS, CalcError, solve
+from chemecalc import properties as props
 
 STATIC = Path(__file__).parent / "static"
 
@@ -64,6 +65,7 @@ def list_calculators() -> list[dict]:
                     "symbol": v.symbol,
                     "default_unit": v.default_unit,
                     "units": list(v.units),
+                    "property": v.property,
                 }
                 for v in f.variables
             ],
@@ -82,6 +84,42 @@ def _run(calc_id: str, solve_for: str, inputs: dict[str, InputValue], output_uni
         raise HTTPException(404, f"Unknown calculator '{calc_id}'")
     try:
         return solve(calc_id, solve_for, {k: (v.value, v.unit) for k, v in inputs.items()}, output_unit)
+    except CalcError as e:
+        raise HTTPException(422, str(e)) from None
+
+
+# --- Fluid properties ------------------------------------------------------------
+
+
+class PropertyRequest(BaseModel):
+    substance: str
+    mode: str = "tp"  # "tp" | "sat_t" | "sat_p"
+    T: InputValue | None = None
+    P: InputValue | None = None
+    phase: str = "liquid"  # for saturated states: "liquid" | "vapor"
+    units: dict[str, str] = Field(default_factory=dict)  # display unit per property key
+
+
+@app.get("/api/substances")
+def list_substances() -> dict:
+    return {
+        "substances": props.substances(),
+        "properties": [{"key": p.key, "name": p.name, "symbol": p.symbol, "units": list(p.units)}
+                       for p in props.PROPERTIES],
+        "t_units": list(props.T_UNITS),
+        "p_units": list(props.P_UNITS),
+    }
+
+
+@app.post("/api/properties")
+def property_lookup(req: PropertyRequest) -> dict:
+    try:
+        return props.lookup(
+            req.substance, req.mode,
+            T=(req.T.value, req.T.unit or "K") if req.T else None,
+            P=(req.P.value, req.P.unit or "Pa") if req.P else None,
+            phase=req.phase, units=req.units,
+        )
     except CalcError as e:
         raise HTTPException(422, str(e)) from None
 

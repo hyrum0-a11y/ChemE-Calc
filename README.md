@@ -9,6 +9,11 @@ as an app (PWA), so a single codebase serves web and mobile.
 - **Reynolds number** (Re = ρvD/μ): solve for any variable, shows laminar / transitional / turbulent.
 - **Ideal gas law** (PV = nRT): solve for any variable, °C/°F/K/°R, kPa/atm/psi/bar, L/m³/ft³, mol/lbmol.
 
+- **Fluid properties**: density, viscosity, Cp, k, enthalpy, saturation T/P and more
+  for water/steam (IAPWS-95) and 130+ other fluids (air, N₂, CO₂, NH₃, hydrocarbons,
+  alcohols, refrigerants...) at any temperature and pressure, or saturated. In the
+  Reynolds calculator, "Load ρ, μ from a fluid" fills them in. Data from
+  [CoolProp](http://www.coolprop.org/).
 - **Accounts + saved calculations**: sign in, tap Save, and see your saved
   calculations on any device (web or installed phone app). Open one to load it
   back into the calculator, or rename / delete it.
@@ -43,7 +48,8 @@ cp .env.example .env && docker compose up --build   # http://localhost:8200 (sam
 | Path | What |
 | --- | --- |
 | `chemecalc/` | Formula engine, pure Python, no web code. Reused by the API now, and by spreadsheets / Python API later. |
-| `app/main.py` | FastAPI: `GET /api/calculators`, `POST /api/calculators/{id}/solve`, `/api/auth/*`, `/api/calculations` (saved), serves the PWA. |
+| `chemecalc/properties.py` | Fluid property lookup (CoolProp), unit-aware, no web code. |
+| `app/main.py` | FastAPI: `GET /api/calculators`, `POST /api/calculators/{id}/solve`, `GET /api/substances`, `POST /api/properties`, `/api/auth/*`, `/api/calculations` (saved), serves the PWA. |
 | `app/db.py`, `app/models.py`, `app/migrations/` | SQLAlchemy database (SQLite file) and Alembic migrations, applied at startup. |
 | `app/auth.py` | Accounts: scrypt password hashes, session cookie, sign-up rules. |
 | `app/static/` | The PWA: plain HTML/CSS/JS, manifest, service worker, icons. No build step. |

@@ -35,6 +35,12 @@ and solve for any variable.
   - `formulas/*.py`: one file per formula. Register new ones in `registry.py`.
   - `solver.py`: `solve(calc_id, solve_for, inputs, output_unit)`; raises `CalcError` on bad input.
   - `units.py`: the single shared pint `ureg`; add engineering unit aliases here.
+  - `properties.py`: `lookup(substance, mode, T, P, phase, units)` via CoolProp (HEOS;
+    water = IAPWS-95). Modes `tp`, `sat_t`, `sat_p`. Missing models return `None`, not an
+    error. CoolProp is imported lazily and calls are serialised with a lock. It adds
+    ~65 MB RAM, hence `mem_limit: 300m`.
+  - A `Variable` with `property="density"` (a key in `properties.PROPS`) gets a
+    "Load from a fluid" box in its calculator automatically.
 - `app/main.py`: FastAPI JSON API + serves `app/static/` (the PWA) at `/`.
 - `app/db.py`: engine from `DATABASE_URL` (default `sqlite:///cheme.db`; the image sets
   `sqlite:////data/cheme.db`). `migrate()` runs Alembic to head at startup.
@@ -89,7 +95,7 @@ hand-edit, check the other sites afterwards).
 - If anyone edits files in `/root/cheme-calc` on the server, the fast-forward fails and
   nothing deploys until they're put back.
 - `docker-compose.yml`: container `cheme-calc-web-1`, `127.0.0.1:8200` only (not
-  public), `mem_limit: 200m`, `restart: unless-stopped`, reads `.env`.
+  public), `mem_limit: 300m`, `restart: unless-stopped`, reads `.env`.
 - Host Caddy (`/etc/caddy/Caddyfile`) has `cheme.hyrumjones.com { reverse_proxy
   127.0.0.1:8200 }` and handles HTTPS. Never add a Caddy container.
 - Data: named volume `cheme-calc_cheme-data` at `/data` (SQLite `cheme.db`). It survives

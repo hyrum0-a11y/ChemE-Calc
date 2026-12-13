@@ -39,3 +39,8 @@ jobs:
           for i in $(seq 1 20); do curl -fs localhost:8200/api/health && break; sleep 1; done
           # The account survived the restart, so sign-up is now closed
           curl -fs localhost:8200/api/auth/me | grep -q '"signup_open":false' || { docker compose logs; exit 1; }
+      - name: Fluid properties work in the container (CoolProp installed)
+        run: |
+          curl -fs -X POST localhost:8200/api/properties -H 'Content-Type: application/json' \
+            -d '{"substance":"Water","T":{"value":25,"unit":"degC"},"P":{"value":1,"unit":"atm"}}' | grep -q '"phase":"liquid"'
+          docker stats --no-stream cheme-calc-web-1
