@@ -17,7 +17,7 @@ function el(tag, attrs = {}, ...children) {
   return n;
 }
 
-const unitLabel = (u) => u === "dimensionless" ? "—"
+const unitLabel = (u) => u === "dimensionless" ? "—" : u === "percent" ? "%"
   : u.replace(/deg([CFR])/, "°$1").replaceAll("**3", "³").replaceAll("**2", "²").replaceAll("*", "·").replace("lb_mol", "lbmol");
 
 function fmt(x) {
@@ -55,9 +55,8 @@ async function init() {
   }
   await refreshUser();
   const tabs = $("#tabs");
-  for (const c of state.calcs) {
-    tabs.append(el("button", { role: "tab", "data-id": c.id, onclick: () => select(c.id) }, c.name));
-  }
+  tabs.append(el("button", { role: "tab", "data-id": "calc", onclick: () => select(state.current?.id || state.calcs[0].id) },
+    "Calculators"));
   tabs.append(el("button", { role: "tab", "data-id": "properties", onclick: () => showProperties() }, "Properties"));
   tabs.append(el("button", { role: "tab", "data-id": "saved", onclick: () => showSaved() }, "Saved"));
   $("#account-btn").addEventListener("click", () => showAccount());
@@ -79,14 +78,21 @@ async function refreshUser() {
 
 function setTab(id) {
   history.replaceState(null, "", "#" + id);
-  for (const b of document.querySelectorAll("#tabs button")) b.setAttribute("aria-selected", b.dataset.id === id);
+  const tab = state.calcs.some((c) => c.id === id) ? "calc" : id;
+  for (const b of document.querySelectorAll("#tabs button")) b.setAttribute("aria-selected", b.dataset.id === tab);
 }
+
+// Values of a calculator's product preset, in the shape state.values uses.
+const presetValues = (p) => Object.fromEntries(Object.entries(p.values).map(([k, x]) => [k, { value: String(x.value), unit: x.unit }]));
+const presetMatches = (p) => Object.entries(p.values).every(([k, x]) =>
+  Number(state.values[k]?.value) === x.value && (state.values[k]?.unit || x.unit) === x.unit);
 
 function select(id, preset) {
   const calc = state.calcs.find((c) => c.id === id) || state.calcs[0];
   state.current = calc;
   state.solveFor = preset?.solveFor || calc.variables[0].key;
-  state.values = preset?.values || {};
+  // A calculator with product presets (e.g. Faraday's law) starts with its first one filled in.
+  state.values = { ...(calc.presets?.length ? presetValues(calc.presets[0]) : {}), ...(preset?.values || {}) };
   state.fluidSource = preset?.fluid || null;
   state.result = null;
   setTab(calc.id);
@@ -116,9 +122,11 @@ function render() {
   });
 
   $("#calc").replaceChildren(el("div", { class: "card" },
+    calcPicker(c),
     el("p", { class: "equation" }, c.equation),
     el("p", { class: "muted" }, c.description),
     el("label", { class: "solve", for: "solve-for" }, "Solve for"), solveSelect,
+    presetPicker(c),
     el("div", { id: "fluid-src" }, fluidBanner()),
     loadPropsBox(c),
     ...rows,
@@ -158,7 +166,11 @@ async function doCompute() {
     setResult({ inputs, output_unit: data.unit });
     status.className = "status";
     status.replaceChildren();
-    if (data.extras.regime) status.append("Flow regime: ", el("span", { class: "regime" }, data.extras.regime));
+    const { regime, ...more } = data.extras;
+    if (regime) status.append("Flow regime: ", el("span", { class: "regime" }, regime));
+    if (Object.keys(more).length) {
+      status.append(el("dl", { class: "extras" }, ...Object.entries(more).flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])));
+    }
   } catch (err) {
     out.value = "";
     setResult(null);
@@ -427,6 +439,31 @@ function loadPropsBox(c) {
   box.append(body);
   if (state.loadOpen) fill();
   return box;
+}
+
+// --- Calculator and product pickers ----------------------------------------------
+
+function calcPicker(c) {
+  const groups = [...new Set(state.calcs.map((x) => x.category))];
+  return el("select", { class: "calc-picker", "aria-label": "Calculator", onchange: (e) => select(e.target.value) },
+    ...groups.map((g) => el("optgroup", { label: g },
+      ...state.calcs.filter((x) => x.category === g).map((x) => el("option", { value: x.id, selected: x.id === c.id }, x.name)))));
+}
+
+function presetPicker(c) {
+  if (!c.presets?.length) return "";
+  const current = c.presets.find(presetMatches);
+  return el("div", {},
+    el("label", { class: "solve", for: "preset" }, "Product"),
+    el("select", { id: "preset", onchange: (e) => {
+      const p = c.presets.find((x) => x.id === e.target.value);
+      if (!p) return;
+      Object.assign(state.values, presetValues(p));
+      if (state.solveFor in p.values) state.solveFor = c.variables.find((v) => !(v.key in p.values)).key;
+      render();
+    } },
+      ...c.presets.map((p) => el("option", { value: p.id, selected: p === current }, p.name)),
+      el("option", { value: "", selected: !current }, "Custom (enter z and M)")));
 }
 
 // --- Saving ---------------------------------------------------------------------

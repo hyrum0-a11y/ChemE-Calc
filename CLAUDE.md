@@ -17,6 +17,8 @@ and solve for any variable.
    (done) SQLite file in a Docker volume + SQLAlchemy/Alembic. Chosen over a Postgres
    container to fit the 200 MB memory cap on a 1 GB Linode; switch later by setting
    `DATABASE_URL` (models and migrations are portable).
+   Electrolysis batch 2 (on hold, Rum's call): Tafel, cell-voltage breakdown,
+   reversible/thermoneutral voltage, efficiencies, heat generation.
 4. **Spreadsheet + Python**: spreadsheet-style tables and a Python API/package that
    reuse `chemecalc` formulas directly.
 
@@ -32,7 +34,11 @@ and solve for any variable.
 - `chemecalc/`: pure-Python formula engine (pint for units). No web imports here, so
   steps 3–4 can reuse it.
   - `model.py`: `Variable` and `PowerLawFormula` (constant = Π xᵢ^aᵢ, solvable for any xᵢ).
-  - `formulas/*.py`: one file per formula. Register new ones in `registry.py`.
+  - `formulas/*.py`: one file per formula (or family, e.g. `electrolysis.py`). Register new
+    ones in `registry.py`. Optional per formula: `category` (groups the picker), `presets`
+    (named input sets, first applied by default, e.g. product z and M), and `extras`
+    (function of all values in SI → extra result lines, e.g. Reynolds regime, chlor-alkali
+    co-products).
   - `solver.py`: `solve(calc_id, solve_for, inputs, output_unit)`; raises `CalcError` on bad input.
   - `units.py`: the single shared pint `ureg`; add engineering unit aliases here.
   - `properties.py`: `lookup(substance, mode, T, P, phase, units)` via CoolProp (HEOS;

@@ -9,6 +9,10 @@ as an app (PWA), so a single codebase serves web and mobile.
 - **Reynolds number** (Re = ρvD/μ): solve for any variable, shows laminar / transitional / turbulent.
 - **Ideal gas law** (PV = nRT): solve for any variable, °C/°F/K/°R, kPa/atm/psi/bar, L/m³/ft³, mol/lbmol.
 
+- **Electrolysis** (set up for chlor-alkali, Cl₂ from brine): Faraday's law, production
+  rate (t/day from current × cells), specific energy (kWh/t) and current density. Pick a
+  product (Cl₂, NaOH, H₂, O₂, Na, Cu, Al) to fill z and M; Cl₂ results also show NaOH, H₂,
+  salt and water use, and gas volume in Nm³.
 - **Fluid properties**: density, viscosity, Cp, k, enthalpy, saturation T/P and more
   for water/steam (IAPWS-95) and 130+ other fluids (air, N₂, CO₂, NH₃, hydrocarbons,
   alcohols, refrigerants...) at any temperature and pressure, or saturated. Tick

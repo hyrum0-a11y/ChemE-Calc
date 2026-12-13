@@ -55,6 +55,7 @@ def list_calculators() -> list[dict]:
         {
             "id": f.id,
             "name": f.name,
+            "category": f.category,
             "equation": f.equation,
             "description": f.description,
             "notes": list(f.notes),
@@ -69,6 +70,8 @@ def list_calculators() -> list[dict]:
                 }
                 for v in f.variables
             ],
+            "presets": [{"id": p.id, "name": p.name, "values": {k: {"value": val, "unit": u} for k, (val, u) in p.values.items()}}
+                        for p in f.presets],
         }
         for f in CALCULATORS.values()
     ]
