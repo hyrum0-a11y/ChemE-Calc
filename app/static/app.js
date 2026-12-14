@@ -146,15 +146,20 @@ function render() {
     viewSwitch(render),
     el("p", { class: "equation" }, c.equation),
     el("p", { class: "muted" }, c.description),
-    el("label", { class: "solve", for: "solve-for" }, "Solve for"), solveSelect,
-    presetPicker(c),
-    el("div", { id: "fluid-src" }, fluidBanner()),
-    loadPropsBox(c),
-    ...rows,
-    conditionsBox(c),
-    el("div", { id: "status", class: "status" }),
-    saveBox(),
-    el("ul", { class: "notes" }, ...c.notes.map((n) => el("li", {}, n))),
+    // Phones stack these; wide screens put inputs left and the result panel right (styles.css).
+    el("div", { class: "split" },
+      el("div", { class: "split-main" },
+        el("label", { class: "solve", for: "solve-for" }, "Solve for"), solveSelect,
+        presetPicker(c),
+        el("div", { id: "fluid-src" }, fluidBanner()),
+        loadPropsBox(c),
+        el("div", { class: "vars" }, ...rows),
+        conditionsBox(c)),
+      el("div", { class: "split-side" },
+        el("p", { id: "result-line", class: "result-line" }),
+        el("div", { id: "status", class: "status" }),
+        saveBox(),
+        el("ul", { class: "notes" }, ...c.notes.map((n) => el("li", {}, n))))),
   ));
   compute();
 }
@@ -174,7 +179,7 @@ async function doCompute() {
   for (const v of c.variables) {
     if (v.key === state.solveFor) continue;
     const raw = $(`#in-${v.key}`).value;
-    if (raw === "") { out.value = ""; status.className = "status"; status.textContent = ""; setResult(null); return; }
+    if (raw === "") { out.value = ""; $("#result-line").textContent = ""; status.className = "status"; status.textContent = ""; setResult(null); return; }
     inputs[v.key] = { value: Number(raw), unit: $(`#unit-${v.key}`).value };
   }
   for (const x of c.conditions || []) {  // optional: send only the ones filled in
@@ -190,6 +195,8 @@ async function doCompute() {
     const data = await res.json();
     if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Invalid input");
     out.value = fmt(data.value);
+    const v = c.variables.find((x) => x.key === state.solveFor);
+    $("#result-line").textContent = `${v.symbol} = ${fmt(data.value)} ${unitText($(`#unit-${state.solveFor}`).value)}`;
     setResult({ inputs, output_unit: data.unit });
     status.className = "status";
     status.replaceChildren();
@@ -200,6 +207,7 @@ async function doCompute() {
     }
   } catch (err) {
     out.value = "";
+    $("#result-line").textContent = "";
     setResult(null);
     status.className = "status error";
     status.textContent = err.message === "Failed to fetch" ? "Offline: calculations need a connection." : err.message;
@@ -291,14 +299,16 @@ async function showProperties() {
     viewSwitch(() => { draw(); update(); }),
     el("p", { class: "equation" }, "Fluid properties"),
     el("p", { class: "muted" }, "Water/steam (IAPWS-95) and 130+ other fluids, from CoolProp. Pressures are absolute."),
-    panel(state.fluid, state.compare ? "A" : ""),
-    state.compare ? panel(state.compare, "B") : "",
-    el("button", { type: "button", class: "compare-btn", onclick: () => {
-      state.compare = state.compare ? null : structuredClone(state.fluid);
-      state.sendFrom = "A";
-      draw(); update();
-    } }, state.compare ? "Stop comparing" : "Compare with another fluid or state"),
-    out));
+    el("div", { class: "split props-split" },
+      el("div", { class: "split-main" },
+        panel(state.fluid, state.compare ? "A" : ""),
+        state.compare ? panel(state.compare, "B") : "",
+        el("button", { type: "button", class: "compare-btn", onclick: () => {
+          state.compare = state.compare ? null : structuredClone(state.fluid);
+          state.sendFrom = "A";
+          draw(); update();
+        } }, state.compare ? "Stop comparing" : "Compare with another fluid or state")),
+      el("div", { class: "split-side" }, out))));
   let t;
   function update() { clearTimeout(t); t = setTimeout(fetchProps, 150); }
   async function fetchProps() {
@@ -615,42 +625,75 @@ async function showSaved() {
       "Nothing saved yet. Run a calculation and tap Save.")));
     return;
   }
-  main.replaceChildren(el("ul", { class: "saved" }, ...items.map(savedItem)));
+  main.replaceChildren(savedTable(items));
 }
 
-function savedItem(item) {
-  const calc = state.calcs.find((c) => c.id === item.calculator);
+// Saved calculations as tables, one per calculator (grouped in picker order), newest first in each.
+function savedTable(items) {
+  const order = (id) => { const i = state.calcs.findIndex((c) => c.id === id); return i < 0 ? 1e9 : i; };
+  const groups = new Map();
+  for (const it of [...items].sort((a, b) => order(a.calculator) - order(b.calculator))) {
+    if (!groups.has(it.calculator)) groups.set(it.calculator, []);
+    groups.get(it.calculator).push(it);
+  }
+  return el("div", { class: "saved-groups" }, ...[...groups].map(([id, rows]) => {
+    const calc = state.calcs.find((c) => c.id === id);
+    return el("details", { class: "card saved-group", open: true },
+      el("summary", {}, el("span", { class: "saved-title" }, calc?.name || id),
+        el("span", { class: "muted" }, `${calc?.category ? calc.category + " · " : ""}${rows.length} saved`)),
+      calc ? el("p", { class: "muted saved-eq" }, calc.equation) : "",
+      el("div", { class: "table-wrap" }, el("table", { class: "saved" },
+        el("thead", {}, el("tr", {},
+          el("th", { scope: "col" }, "Name"), el("th", { scope: "col", class: "col-result" }, "Result"),
+          el("th", { scope: "col", class: "col-inputs" }, "Inputs"), el("th", { scope: "col", class: "col-when" }, "Saved"),
+          el("th", { scope: "col", class: "act" }, "Open"), el("th", { scope: "col", class: "act" }, "Rename"),
+          el("th", { scope: "col", class: "act" }, "Delete"))),
+        el("tbody", {}, ...rows.map((it) => savedRow(it, calc))))));
+  }));
+}
+
+function savedRow(item, calc) {
   const v = calc?.variables.find((x) => x.key === item.solve_for);
-  const when = new Date(item.updated_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-  const li = el("li", { class: "card" },
-    el("div", { class: "saved-head" },
+  const d = new Date(item.updated_at);
+  const when = d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+    year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+  const unit = item.result.unit === "dimensionless" ? "" : unitText(item.result.unit);
+  const result = () => el("span", { class: "saved-result" },
+    `${v ? v.symbol : item.solve_for} = ${fmt(item.result.value)} ${unit}`.trim(),
+    item.result.extras?.regime ? el("span", { class: "regime" }, item.result.extras.regime) : "");
+  const inputs = Object.entries(item.inputs).map(([k, x]) => {
+    const cond = calc?.conditions?.find((y) => y.key === k);
+    if (cond?.kind === "choice") return cond.labels[x.unit] || x.unit;
+    const iv = calc?.variables.find((y) => y.key === k) || cond;
+    const u = x.unit || iv?.default_unit || "";
+    return `${iv ? iv.symbol : k} = ${fmt(x.value)} ${u === "dimensionless" ? "" : unitText(u)}`.trim();
+  });
+  const btn = (label, attrs, onclick) => el("td", { class: "act" },
+    el("button", { type: "button", "aria-label": `${label} “${item.name}”`, title: label, ...attrs, onclick }, label));
+  return el("tr", {},
+    el("td", { class: "col-name" },
       el("strong", {}, item.name),
-      el("span", { class: "muted" }, when)),
-    el("p", { class: "saved-result" }, `${v ? v.symbol : item.solve_for} = ${fmt(item.result.value)} ${unitText(item.result.unit)}`,
-      item.result.extras?.regime ? el("span", { class: "regime" }, item.result.extras.regime) : ""),
-    el("p", { class: "muted" }, (calc?.name || item.calculator) + " · " +
-      Object.entries(item.inputs).map(([k, x]) => {
-        const cond = calc?.conditions?.find((y) => y.key === k);
-        if (cond?.kind === "choice") return cond.labels[x.unit] || x.unit;
-        const iv = calc?.variables.find((y) => y.key === k) || cond;
-        return `${iv ? iv.symbol : k} = ${fmt(x.value)} ${unitText(x.unit || iv?.default_unit || "")}`;
-      }).join(", ")),
-    item.fluid ? el("p", { class: "fluid-line" }, "Fluid: ", fluidText(item.fluid, calc)) : "",
-    item.notes ? el("p", { class: "notes-text" }, item.notes) : "",
-    el("div", { class: "actions" },
-      calc ? el("button", { onclick: () => openSaved(item) }, "Open") : "",
-      el("button", { onclick: async () => {
-        const name = prompt("Rename", item.name);
-        if (!name || !name.trim()) return;
-        await api(`/api/calculations/${item.id}`, { method: "PATCH", body: { name } }).catch((e) => alert(e.message));
-        showSaved();
-      } }, "Rename"),
-      el("button", { class: "danger", onclick: async () => {
-        if (!confirm(`Delete “${item.name}”?`)) return;
-        await api(`/api/calculations/${item.id}`, { method: "DELETE" }).catch((e) => alert(e.message));
-        showSaved();
-      } }, "Delete")));
-  return li;
+      // On phones the result, inputs and date columns fold into this cell.
+      el("div", { class: "fold" }, result()),
+      el("div", { class: "fold muted small" }, when),
+      el("div", { class: "muted small inputs-line" }, inputs.join(", ")),
+      item.fluid ? el("div", { class: "small fluid-line" }, "Fluid: ", fluidText(item.fluid, calc)) : "",
+      item.notes ? el("div", { class: "notes-text small" }, item.notes) : ""),
+    el("td", { class: "col-result" }, result()),
+    el("td", { class: "col-inputs small" }, ...inputs.map((t) => el("div", {}, t))),
+    el("td", { class: "col-when small muted" }, when),
+    calc ? btn("Open", { class: "primary" }, () => openSaved(item)) : el("td", { class: "act muted" }, "—"),
+    btn("Rename", {}, async () => {
+      const name = prompt("Rename", item.name);
+      if (!name || !name.trim()) return;
+      await api(`/api/calculations/${item.id}`, { method: "PATCH", body: { name } }).catch((e) => alert(e.message));
+      showSaved();
+    }),
+    btn("Delete", { class: "danger" }, async () => {
+      if (!confirm(`Delete “${item.name}”?`)) return;
+      await api(`/api/calculations/${item.id}`, { method: "DELETE" }).catch((e) => alert(e.message));
+      showSaved();
+    }));
 }
 
 function openSaved(item) {

@@ -77,6 +77,10 @@ and solve for any variable.
   allowed; more sign-ups only with `ALLOW_SIGNUP=true` in the server `.env`. Failed
   logins throttled per username (in memory). `COOKIE_SECURE=false` for plain-http dev.
 - `app/static/`: vanilla JS, no build step. Bump `VERSION` in `sw.js` when static files change.
+  Layout: phones stack everything; at ≥960px `.split` puts inputs left and a sticky result panel
+  right (calculators) or state inputs left and the property table right (Properties). Saved
+  calculations are one table per calculator with Open / Rename / Delete columns; under 760px the
+  result, date and inputs fold into the Name cell.
 - Calculations run server-side, so the PWA needs a connection (the shell loads offline).
 
 ### Adding a calculator
