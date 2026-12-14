@@ -17,10 +17,13 @@ function el(tag, attrs = {}, ...children) {
   return n;
 }
 
-const unitLabel = (u) => u === "dimensionless" ? "—" : u === "percent" ? "%" : u === "g_0" ? "g (g₀)"
+// Tons are ambiguous: pint's "t" is the metric tonne, "short_ton" the US 2,000 lb ton.
+const TON_LABELS = { "t": "t (metric)", "t/day": "t/day (metric)", "kWh/t": "kWh/t (metric)",
+  "short_ton": "short ton", "short_ton/day": "short ton/day", "kWh/short_ton": "kWh/short ton" };
+const unitLabel = (u) => TON_LABELS[u] || (u === "dimensionless" ? "—" : u === "percent" ? "%" : u === "g_0" ? "g (g₀)"
   : u === "s_Isp" ? "s (Isp)"
   : u === "ton_of_refrigeration" ? "TR (ton refrig.)" : u === "um" ? "µm"
-  : u.replace(/delta_deg([CFR])/, "Δ°$1").replace(/deg([CFR])/, "°$1").replaceAll("**3", "³").replaceAll("**2", "²").replaceAll("*", "·").replace("lb_mol", "lbmol");
+  : u.replace(/delta_deg([CFR])/, "Δ°$1").replace(/deg([CFR])/, "°$1").replaceAll("**3", "³").replaceAll("**2", "²").replaceAll("*", "·").replace("lb_mol", "lbmol"));
 
 function fmt(x) {
   if (!isFinite(x)) return String(x);

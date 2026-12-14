@@ -56,8 +56,13 @@ def _fmt(x: float) -> str:
     return f"{x:.4g}" if abs(x) < 1e5 else f"{x:,.0f}"
 
 
+SHORT_TON = 907.18474  # kg; 2,000 lb (US ton). A metric tonne "t" is 1,000 kg.
+
+
 def _mass(kg: float) -> str:
-    return f"{_fmt(kg / 1000)} t" if abs(kg) >= 1000 else f"{_fmt(kg)} kg"
+    if abs(kg) < 1000:
+        return f"{_fmt(kg)} kg"
+    return f"{_fmt(kg / 1000)} t (metric) · {_fmt(kg / SHORT_TON)} short ton"
 
 
 def _temp(T: float) -> str:
@@ -123,7 +128,8 @@ def _faraday_extras(v) -> dict[str, str]:
 
 def _rate_extras(v) -> dict[str, str]:
     n_e_per_h = v["eff"] * v["I"] * v["N"] / F * 3600
-    t_per_day = lambda kg_per_h: f"{_fmt(kg_per_h * 24 / 1000)} t/day"  # noqa: E731
+    t_per_day = lambda kg_per_h: (f"{_fmt(kg_per_h * 24 / 1000)} t/day (metric) · "  # noqa: E731
+                                  f"{_fmt(kg_per_h * 24 / SHORT_TON)} short ton/day")
     n_per_s = n_e_per_h / 3600 / v["z"]
     return _gas(n_per_s, v["z"], v["M"], v, rate=True) | _balance(n_e_per_h, v["z"], v["M"], mass=t_per_day)
 
@@ -131,8 +137,9 @@ def _rate_extras(v) -> dict[str, str]:
 def _energy_extras(v) -> dict[str, str]:
     out = {}
     if _is(v["z"], v["M"], 2, M_CL2):  # quote per tonne of co-product caustic too (industry habit)
-        per_t_naoh = v["w"] * 1000 / 3.6e6 * M_CL2 / (2 * M_NAOH)
-        out["Per t NaOH co-product"] = f"{per_t_naoh:,.0f} kWh/t"
+        per_kg_naoh = v["w"] / 3.6e6 * M_CL2 / (2 * M_NAOH)
+        out["Per ton NaOH co-product"] = (f"{per_kg_naoh * 1000:,.0f} kWh/t (metric) · "
+                                          f"{per_kg_naoh * SHORT_TON:,.0f} kWh/short ton")
     out["Current efficiency loss"] = f"{(1 - v['eff']) * 100:.3g} % of charge"
     return out
 
@@ -140,7 +147,11 @@ def _energy_extras(v) -> dict[str, str]:
 # Definitions shared by the electrolysis calculators
 DEFS = {
     "m": "Mass of the chosen product made during time t.",
-    "mdot": "Production rate (mass per time) of the chosen product for the whole cell line.",
+    "mdot": "Production rate (mass per time) of the chosen product for the whole cell line. t/day is metric "
+            "tonnes (1,000 kg) per day; short ton/day is US tons (2,000 lb = 907.18 kg) per day. 1 t/day = "
+            "1.1023 short ton/day.",
+    "Tons": "\"t\" is the metric tonne, 1,000 kg (2,204.6 lb). \"short ton\" is the US ton, 2,000 lb "
+            "(907.18 kg). Results with a tonnage show both.",
     "I": "DC current through each cell. Cells in series all carry the same current (the rectifier current).",
     "t": "Time the current flows.",
     "N": "Number of cells (electrolyser elements) in series on the same current. For bipolar electrolysers, count "
@@ -151,7 +162,8 @@ DEFS = {
     "eff": "Current (Faradaic) efficiency: fraction of the charge that makes the chosen product. The rest goes to "
            "side reactions.",
     "V": "Average cell voltage at the terminals of one cell, at the operating current density and temperature.",
-    "w": "DC electrical energy per mass of product = cell voltage × charge per unit mass.",
+    "w": "DC electrical energy per mass of product = cell voltage × charge per unit mass. kWh/t is per metric "
+         "tonne; kWh/short ton is per 2,000 lb (1 kWh/short ton = 1.1023 kWh/t).",
     "j": "Current density: current per active (projected) electrode or membrane area.",
     "A": "Active electrode or membrane area per cell, as the projected (flat) area, not the true surface of a mesh "
          "or coated electrode.",
@@ -200,7 +212,7 @@ FARADAY = PowerLawFormula(
     equation="m = ε·I·t·M / (z·F)",
     description="Mass made (or current/time needed) by electrolysis. Pick a product to fill z and M.",
     variables=(
-        Variable("m", "Mass of product", "m", "kg", "kg", ("kg", "g", "t", "lb")),
+        Variable("m", "Mass of product", "m", "kg", "kg", ("kg", "g", "t", "short_ton", "lb")),
         CURRENT,
         Variable("t", "Time", "t", "s", "h", ("h", "min", "s", "day")),
         MOLAR, Z, EFF,
@@ -213,7 +225,7 @@ FARADAY = PowerLawFormula(
            "Membrane cells typically run at 95–97 % current efficiency."),
     presets=PRESETS,
     extras=_faraday_extras,
-    definitions={k: DEFS[k] for k in ("m", "I", "t", "M", "z", "eff", "T_op", "P_op", "P_atm", "wet", "F")},
+    definitions={k: DEFS[k] for k in ("m", "I", "t", "M", "z", "eff", "T_op", "P_op", "P_atm", "wet", "F", "Tons")},
     assumptions=FARADAY_ASSUMPTIONS,
     references=("O'Brien, Bommaraju & Hine, Handbook of Chlor-Alkali Technology (Springer, 2005).",
                 "Bard & Faulkner, Electrochemical Methods, Ch. 1.",
@@ -228,7 +240,7 @@ PRODUCTION_RATE = PowerLawFormula(
     equation="ṁ = ε·I·N·M / (z·F)",
     description="Plant or cell-room output from current and number of cells in series.",
     variables=(
-        Variable("mdot", "Production rate", "ṁ", "kg/s", "t/day", ("t/day", "kg/h", "kg/s", "lb/h")),
+        Variable("mdot", "Production rate", "ṁ", "kg/s", "t/day", ("t/day", "short_ton/day", "kg/h", "kg/s", "lb/h")),
         CURRENT,
         Variable("N", "Cells in series (same current)", "N", "dimensionless", "dimensionless", ("dimensionless",)),
         MOLAR, Z, EFF,
@@ -241,7 +253,7 @@ PRODUCTION_RATE = PowerLawFormula(
            "Rule of thumb: 1 kA for 1 h makes 1.323 kg Cl₂ per cell at 100 % efficiency."),
     presets=PRESETS,
     extras=_rate_extras,
-    definitions={k: DEFS[k] for k in ("mdot", "I", "N", "M", "z", "eff", "T_op", "P_op", "P_atm", "wet", "F")},
+    definitions={k: DEFS[k] for k in ("mdot", "I", "N", "M", "z", "eff", "T_op", "P_op", "P_atm", "wet", "F", "Tons")},
     assumptions=("Steady operation; every cell has the same current efficiency.",
                  "Cells are electrically in series, so the line current equals the cell current. Parallel circuits "
                  "add their outputs.") + FARADAY_ASSUMPTIONS[1:],
@@ -257,7 +269,7 @@ SPECIFIC_ENERGY = PowerLawFormula(
     equation="w = z·F·V / (M·ε)",
     description="DC electrical energy per mass of product from cell voltage and current efficiency.",
     variables=(
-        Variable("w", "Specific energy (DC)", "w", "J/kg", "kWh/t", ("kWh/t", "kWh/kg", "MJ/kg", "kWh/lb")),
+        Variable("w", "Specific energy (DC)", "w", "J/kg", "kWh/t", ("kWh/t", "kWh/short_ton", "kWh/kg", "MJ/kg", "kWh/lb")),
         Variable("V", "Cell voltage", "V", "V", "V", ("V", "mV")),
         MOLAR, Z, EFF,
     ),
@@ -269,7 +281,7 @@ SPECIFIC_ENERGY = PowerLawFormula(
            "Rectifier and auxiliary losses (AC) come on top of this DC figure."),
     presets=PRESETS,
     extras=_energy_extras,
-    definitions={k: DEFS[k] for k in ("w", "V", "M", "z", "eff", "F")},
+    definitions={k: DEFS[k] for k in ("w", "V", "M", "z", "eff", "F", "Tons")},
     assumptions=(
         "DC energy at the cell terminals only. It excludes rectifier and transformer losses (about 2–4 %), busbar "
         "losses, and auxiliaries such as brine treatment, pumps, Cl₂ drying and compression, and caustic evaporation.",
