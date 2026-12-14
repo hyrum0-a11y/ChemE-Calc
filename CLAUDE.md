@@ -81,7 +81,7 @@ and solve for any variable.
   right (calculators) or state inputs left and the property table right (Properties). Saved
   calculations: one comparison table per calculator, a column per save (newest left, with Open /
   ✎ rename / ✕ delete), a row per variable incl. the result (shaded where solved; ● marks rows
-  that differ). Scrolls sideways; row labels stick. Groups start collapsed. A blank save name
+  that differ), then a "Calculated" section with every `extras` line. Scrolls sideways; row labels stick. Groups start collapsed. A blank save name
   becomes the local date and time. The server refuses (409) a save whose calculator, unknown,
   inputs and result unit match one the user already has; the name doesn't count.
 - Calculations run server-side, so the PWA needs a connection (the shell loads offline).

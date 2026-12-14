@@ -75,7 +75,12 @@ div.acts { display: flex; gap: 4px; }
 table.saved-cmp td.solved { font-weight: 700; color: var(--ok); background: color-mix(in srgb, var(--brand) 9%, transparent); }
 table.saved-cmp tr.differs th { color: var(--ok); }
 table.saved-cmp tr.differs th::before { content: "● "; font-size: .6rem; vertical-align: middle; }
-table.saved-cmp tr.meta td { white-space: normal; font-size: .8rem; }
+table.saved-cmp tr.meta td, table.saved-cmp td.wrap { white-space: pre-line; overflow-wrap: anywhere; min-width: 9rem; }
+table.saved-cmp tr.meta td { font-size: .8rem; }
+table.saved-cmp tr.calc td { color: var(--ok); font-weight: 600; font-size: .8rem; }
+/* Long calculated-result names (e.g. "Cl₂ standard volume (dry)") wrap instead of being cut off. */
+table.saved-cmp tr.calc th { white-space: normal; min-width: 7rem; }
+table.saved-cmp tr.section th { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding-top: 10px; font-weight: 700; }
 .saved-legend { font-size: .78rem; margin: 6px 0 0; }
 @media (max-width: 520px) {  /* phones: narrower row labels so more saves fit across */
   details.saved-group { padding-inline: 10px; }
