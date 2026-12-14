@@ -105,10 +105,11 @@ def solve(calc_id: str, solve_for: str, inputs: Inputs, output_unit: str | None 
         value, unit = inputs[key]
         known[key] = _to_quantity(formula, key, value, unit)
 
+    conds = _conditions(formula.conditions, inputs)
     target = formula.var(solve_for)
     if isinstance(formula, ExplicitFormula):
         si_known = {k: float(q.to(formula.var(k).dimension).magnitude) for k, q in known.items()}
-        x = formula.solve_fn(solve_for, si_known)
+        x = formula.solve_fn(solve_for, si_known | conds)
         if target.positive and not x > 0:
             raise CalcError(f"No positive {target.name.lower()} fits these inputs; check them")
         answer = Q_(x, target.dimension)
@@ -139,6 +140,6 @@ def solve(calc_id: str, solve_for: str, inputs: Inputs, output_unit: str | None 
     if formula.extras:
         values = {k: float(q.to(formula.var(k).dimension).magnitude) for k, q in known.items()}
         values[solve_for] = result.si_value
-        values.update(_conditions(formula.conditions, inputs))
+        values.update(conds)
         result.extras.update(formula.extras(values))
     return result

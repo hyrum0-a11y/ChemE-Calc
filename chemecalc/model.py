@@ -70,7 +70,9 @@ class Formula:
     assumptions: tuple[str, ...] = field(default_factory=tuple)
     references: tuple[str, ...] = field(default_factory=tuple)
     extras: ExtrasFn | None = field(default=None, compare=False)
-    conditions: tuple[Condition, ...] = field(default_factory=tuple)  # optional, feed `extras` only
+    conditions: tuple[Condition, ...] = field(default_factory=tuple)  # optional; feed `extras` (and an
+    # ExplicitFormula's solve_fn), never solved for
+    conditions_label: str = "Operating conditions (for actual gas volume)"  # heading of the conditions box
 
     def var(self, key: str) -> Variable:
         for v in self.variables:
@@ -92,7 +94,8 @@ class PowerLawFormula(Formula):
 
 
 # Solves an ExplicitFormula: (solve_for, known values in each variable's `dimension`
-# unit) -> the unknown in its `dimension` unit. Raises CalcError for inputs with no answer.
+# unit, plus any conditions given, as for extras) -> the unknown in its `dimension` unit.
+# Raises CalcError for inputs with no answer.
 SolveFn = Callable[[str, Mapping[str, float]], float]
 
 

@@ -83,6 +83,7 @@ def list_calculators() -> list[dict]:
                         for p in f.presets],
             "preset_label": f.preset_label,
             "preset_custom": f.preset_custom,
+            "conditions_label": f.conditions_label,
         }
         for f in CALCULATORS.values()
     ]
