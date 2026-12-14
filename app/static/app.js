@@ -585,7 +585,7 @@ function saveBox() {
       el("a", { href: "#account", onclick: (e) => { e.preventDefault(); showAccount(); } }, "Sign in"),
       " to save calculations.");
   }
-  const name = el("input", { id: "save-name", type: "text", placeholder: "Name this calculation", maxlength: 200,
+  const name = el("input", { id: "save-name", type: "text", placeholder: "Name (optional; default: date and time)", maxlength: 200,
     "aria-label": "Calculation name" });
   const msg = el("span", { class: "muted", id: "save-msg" });
   const btn = el("button", { id: "save-btn", class: "primary", disabled: !state.result, onclick: async () => {
@@ -596,7 +596,7 @@ function saveBox() {
       await api("/api/calculations", { method: "POST", body: {
         calculator: c.id, solve_for: state.solveFor, inputs: state.result.inputs,
         output_unit: state.result.output_unit, fluid: state.fluidSource,
-        name: name.value.trim() || `${c.name}: ${c.variables.find((v) => v.key === state.solveFor).symbol}`,
+        name: name.value.trim() || new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" }),
       } });
       name.value = "";
       msg.className = "muted"; msg.textContent = "Saved.";
@@ -628,6 +628,8 @@ async function showSaved() {
   main.replaceChildren(savedTable(items));
 }
 
+const savedOpen = new Set();  // calculator ids whose saved group is expanded (this visit only)
+
 // Saved calculations as tables, one per calculator (grouped in picker order), newest first in each.
 function savedTable(items) {
   const order = (id) => { const i = state.calcs.findIndex((c) => c.id === id); return i < 0 ? 1e9 : i; };
@@ -638,7 +640,9 @@ function savedTable(items) {
   }
   return el("div", { class: "saved-groups" }, ...[...groups].map(([id, rows]) => {
     const calc = state.calcs.find((c) => c.id === id);
-    return el("details", { class: "card saved-group", open: true },
+    // Collapsed until tapped; stays open across Rename/Delete refreshes.
+    return el("details", { class: "card saved-group", open: savedOpen.has(id),
+      ontoggle: (e) => { e.target.open ? savedOpen.add(id) : savedOpen.delete(id); } },
       el("summary", {}, el("span", { class: "saved-title" }, calc?.name || id),
         el("span", { class: "muted" }, `${calc?.category ? calc.category + " · " : ""}${rows.length} saved`)),
       calc ? el("p", { class: "muted saved-eq" }, calc.equation) : "",

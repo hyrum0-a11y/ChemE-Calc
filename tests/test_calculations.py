@@ -142,3 +142,34 @@ def test_migration_keeps_existing_rows(tmp_path):
     database.migrate()
     with database.engine.connect() as conn:
         assert conn.execute(text("select name, fluid from calculations")).one() == ("old calc", None)
+
+
+def test_duplicate_not_saved():
+    c = signed_in()
+    assert c.post("/api/calculations", json=GAS).status_code == 201
+    # Same inputs under another name is still a duplicate.
+    r = c.post("/api/calculations", json={**GAS, "name": "Other name"})
+    assert r.status_code == 409
+    assert "Molar volume at STP" in r.json()["detail"]
+    # Different input value, unit, result unit or unknown: not a duplicate.
+    changed_t = {**GAS, "inputs": {**GAS["inputs"], "T": {"value": 298.15, "unit": "K"}}}
+    changed_unit = {**GAS, "inputs": {**GAS["inputs"], "P": {"value": 1, "unit": "bar"}}}
+    assert c.post("/api/calculations", json=changed_t).status_code == 201
+    assert c.post("/api/calculations", json=changed_unit).status_code == 201
+    assert c.post("/api/calculations", json={**GAS, "output_unit": "m**3"}).status_code == 201
+    assert len(c.get("/api/calculations").json()) == 4
+
+
+def test_duplicate_check_is_per_user(monkeypatch):
+    monkeypatch.setenv("ALLOW_SIGNUP", "true")
+    a = signed_in("rum")
+    b = signed_in("guest")
+    assert a.post("/api/calculations", json=GAS).status_code == 201
+    assert b.post("/api/calculations", json=GAS).status_code == 201
+
+
+def test_blank_name_gets_a_timestamp():
+    c = signed_in()
+    r = c.post("/api/calculations", json={**GAS, "name": ""})
+    assert r.status_code == 201
+    assert r.json()["name"].endswith("UTC")

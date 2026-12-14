@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -227,7 +227,7 @@ class FluidSource(BaseModel):
 
 class CalculationIn(SolveRequest):
     calculator: str
-    name: str = Field(min_length=1, max_length=200)
+    name: str = Field(default="", max_length=200)  # blank: the app sends the local date and time
     notes: str = Field(default="", max_length=5000)
     fluid: FluidSource | None = None
 
@@ -277,13 +277,21 @@ def list_calculations(calculator: str | None = None, user: User = Depends(curren
 def save_calculation(body: CalculationIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     # Re-solve on the server so the stored result always matches the stored inputs.
     r = _run(body.calculator, body.solve_for, body.inputs, body.output_unit)
+    inputs = {k: {"value": v.value, "unit": v.unit} for k, v in body.inputs.items() if k != body.solve_for}
+    # Same calculator, unknown, inputs and result unit as one already saved = duplicate (name doesn't count).
+    same = db.scalars(select(Calculation).where(
+        Calculation.user_id == user.id, Calculation.calculator == body.calculator,
+        Calculation.solve_for == body.solve_for, Calculation.output_unit == r.unit))
+    dup = next((x for x in same if x.inputs == inputs), None)
+    if dup is not None:
+        raise HTTPException(409, f"Already saved as “{dup.name}”.")
     c = Calculation(
         user_id=user.id,
-        name=body.name.strip() or "Untitled",
+        name=body.name.strip() or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         notes=body.notes,
         calculator=body.calculator,
         solve_for=body.solve_for,
-        inputs={k: {"value": v.value, "unit": v.unit} for k, v in body.inputs.items() if k != body.solve_for},
+        inputs=inputs,
         output_unit=r.unit,
         result_value=r.value,
         result_unit=r.unit,
