@@ -15,6 +15,12 @@ as an app (PWA), so a single codebase serves web and mobile.
   salt and water use, and gas volumes: standard (Nm³ at 0 °C/1 atm and SCF at 60 °F/14.696
   psia) and, with optional operating T and P (gauge or absolute), actual m³/h and ACFM, dry
   or water-saturated. Real-gas Z for Cl₂, H₂ and O₂ comes from CoolProp.
+- **Caustic (NaOH) multiple-effect evaporator** (in Electrolysis): e.g. membrane caustic
+  32 → 50 %, 1–4 effects, forward or backward feed, equal area per effect. Gives live steam,
+  economy, steam per ton NaOH, and per effect the pressure, boiling point and its elevation
+  (BPE), concentration, evaporation, duty, ΔT and area. Liquor enthalpy includes the heat of
+  dilution and boiling points follow the Dühring lines (Olsson et al. 1997 NaOH–water
+  correlations); steam from IAPWS-95. Solve for steam, throughput or either concentration.
 - **Propulsion**: rocket thrust F = ṁ·vₑ + (Pₑ − Pₐ)·Aₑ (solve for any variable; shows
   kgf/lbf, Isp, pressure thrust, sea-level vs vacuum, nozzle expansion), and rocket
   acceleration in g (a = N·ṁ·c/m) with real-engine presets (Merlin 1D, F-1, RD-180, Raptor 2,
@@ -71,6 +77,7 @@ cp .env.example .env && docker compose up --build   # http://localhost:8200 (sam
 | --- | --- |
 | `chemecalc/` | Formula engine, pure Python, no web code. Reused by the API now, and by spreadsheets / Python API later. |
 | `chemecalc/properties.py` | Fluid property lookup (CoolProp), unit-aware, no web code. |
+| `chemecalc/naoh.py` | NaOH–water vapour pressure, boiling point and enthalpy (Olsson et al. 1997). |
 | `app/main.py` | FastAPI: `GET /api/calculators`, `POST /api/calculators/{id}/solve`, `GET /api/substances`, `POST /api/properties`, `/api/auth/*`, `/api/calculations` (saved), serves the PWA. |
 | `app/db.py`, `app/models.py`, `app/migrations/` | SQLAlchemy database (SQLite file) and Alembic migrations, applied at startup. |
 | `app/auth.py` | Accounts: scrypt password hashes, session cookie, sign-up rules. |

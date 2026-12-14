@@ -73,6 +73,7 @@ class Formula:
     conditions: tuple[Condition, ...] = field(default_factory=tuple)  # optional; feed `extras` (and an
     # ExplicitFormula's solve_fn), never solved for
     conditions_label: str = "Operating conditions (for actual gas volume)"  # heading of the conditions box
+    solvable: tuple[str, ...] | None = None  # variables offered in "Solve for"; None = all
 
     def var(self, key: str) -> Variable:
         for v in self.variables:

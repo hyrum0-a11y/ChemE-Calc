@@ -95,6 +95,8 @@ def solve(calc_id: str, solve_for: str, inputs: Inputs, output_unit: str | None 
     keys = [v.key for v in formula.variables]
     if solve_for not in keys:
         raise CalcError(f"'{solve_for}' is not a variable of {formula.name}")
+    if formula.solvable is not None and solve_for not in formula.solvable:
+        raise CalcError(f"{formula.name} can't be solved for {formula.var(solve_for).name.lower()}")
 
     known: dict[str, pint.Quantity] = {}
     for key in keys:
