@@ -105,6 +105,11 @@ function select(id, preset) {
   render();
 }
 
+// Labels for compound units the generic rule renders poorly (heat-transfer coefficients, tons).
+const UNIT_LABELS = { "Btu/(hour*ft**2*delta_degF)": "Btu/(h·ft²·°F)", "W/(m**2*K)": "W/(m²·K)",
+  "kW/(m**2*K)": "kW/(m²·K)", "short_ton/day": "short ton/day" };
+const unitText = (u) => UNIT_LABELS[u] || unitLabel(u);
+
 function render() {
   const c = state.current;
   if (state.view === "info") {
@@ -112,7 +117,8 @@ function render() {
     return;
   }
   const solveSelect = el("select", { id: "solve-for", onchange: (e) => { state.solveFor = e.target.value; render(); } },
-    ...c.variables.map((v) => el("option", { value: v.key, selected: v.key === state.solveFor }, `${v.symbol} — ${v.name}`)));
+    ...c.variables.filter((v) => !c.solvable || c.solvable.includes(v.key))
+      .map((v) => el("option", { value: v.key, selected: v.key === state.solveFor }, `${v.symbol} — ${v.name}`)));
 
   const rows = c.variables.map((v) => {
     const target = v.key === state.solveFor;
@@ -126,7 +132,7 @@ function render() {
     const unit = el("select", {
       id: `unit-${v.key}`, "aria-label": `${v.name} unit`,
       onchange: (e) => { (state.values[v.key] ||= {}).unit = e.target.value; markEdited(v.key); compute(); },
-    }, ...v.units.map((u) => el("option", { value: u, selected: u === (saved.unit || v.default_unit) }, unitLabel(u))));
+    }, ...v.units.map((u) => el("option", { value: u, selected: u === (saved.unit || v.default_unit) }, unitText(u))));
     return el("div", { class: "row" + (target ? " target" : "") },
       el("span", { class: "name" }, `${v.symbol} · ${v.name}${target ? " (solving)" : ""}`), input, unit);
   });
@@ -212,10 +218,10 @@ function conditionsBox(c) {
       oninput: (e) => { (state.values[x.key] ||= {}).value = e.target.value; compute(); } });
     const unit = el("select", { id: `cunit-${x.key}`, "aria-label": `${x.name} unit`,
       onchange: (e) => { (state.values[x.key] ||= {}).unit = e.target.value; compute(); } },
-    ...x.units.map((u) => el("option", { value: u, selected: u === (saved.unit || x.units[0]) }, unitLabel(u))));
+    ...x.units.map((u) => el("option", { value: u, selected: u === (saved.unit || x.units[0]) }, unitText(u))));
     return el("div", { class: "row" }, el("span", { class: "name" }, `${x.symbol} · ${x.name}`), input, unit);
   });
-  return el("fieldset", { class: "conditions" }, el("legend", {}, "Operating conditions (for actual gas volume)"), ...rows);
+  return el("fieldset", { class: "conditions" }, el("legend", {}, c.conditions_legend), ...rows);
 }
 
 // --- Fluid properties ---------------------------------------------------------------
@@ -616,14 +622,14 @@ function savedItem(item) {
     el("div", { class: "saved-head" },
       el("strong", {}, item.name),
       el("span", { class: "muted" }, when)),
-    el("p", { class: "saved-result" }, `${v ? v.symbol : item.solve_for} = ${fmt(item.result.value)} ${unitLabel(item.result.unit)}`,
+    el("p", { class: "saved-result" }, `${v ? v.symbol : item.solve_for} = ${fmt(item.result.value)} ${unitText(item.result.unit)}`,
       item.result.extras?.regime ? el("span", { class: "regime" }, item.result.extras.regime) : ""),
     el("p", { class: "muted" }, (calc?.name || item.calculator) + " · " +
       Object.entries(item.inputs).map(([k, x]) => {
         const cond = calc?.conditions?.find((y) => y.key === k);
         if (cond?.kind === "choice") return cond.labels[x.unit] || x.unit;
         const iv = calc?.variables.find((y) => y.key === k) || cond;
-        return `${iv ? iv.symbol : k} = ${fmt(x.value)} ${unitLabel(x.unit || iv?.default_unit || "")}`;
+        return `${iv ? iv.symbol : k} = ${fmt(x.value)} ${unitText(x.unit || iv?.default_unit || "")}`;
       }).join(", ")),
     item.fluid ? el("p", { class: "fluid-line" }, "Fluid: ", fluidText(item.fluid, calc)) : "",
     item.notes ? el("p", { class: "notes-text" }, item.notes) : "",

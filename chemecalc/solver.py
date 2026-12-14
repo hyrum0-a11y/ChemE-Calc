@@ -95,6 +95,8 @@ def solve(calc_id: str, solve_for: str, inputs: Inputs, output_unit: str | None 
     keys = [v.key for v in formula.variables]
     if solve_for not in keys:
         raise CalcError(f"'{solve_for}' is not a variable of {formula.name}")
+    if formula.solvable is not None and solve_for not in formula.solvable:
+        raise CalcError(f"{formula.name} can't be solved for {formula.var(solve_for).name.lower()}")
 
     known: dict[str, pint.Quantity] = {}
     for key in keys:
@@ -106,9 +108,10 @@ def solve(calc_id: str, solve_for: str, inputs: Inputs, output_unit: str | None 
         known[key] = _to_quantity(formula, key, value, unit)
 
     target = formula.var(solve_for)
+    conds = _conditions(formula.conditions, inputs)
     if isinstance(formula, ExplicitFormula):
         si_known = {k: float(q.to(formula.var(k).dimension).magnitude) for k, q in known.items()}
-        x = formula.solve_fn(solve_for, si_known)
+        x = formula.solve_fn(solve_for, si_known | conds)
         if target.positive and not x > 0:
             raise CalcError(f"No positive {target.name.lower()} fits these inputs; check them")
         answer = Q_(x, target.dimension)
@@ -139,6 +142,6 @@ def solve(calc_id: str, solve_for: str, inputs: Inputs, output_unit: str | None 
     if formula.extras:
         values = {k: float(q.to(formula.var(k).dimension).magnitude) for k, q in known.items()}
         values[solve_for] = result.si_value
-        values.update(_conditions(formula.conditions, inputs))
+        values.update(conds)
         result.extras.update(formula.extras(values))
     return result
