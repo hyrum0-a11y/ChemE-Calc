@@ -52,10 +52,47 @@ button.account {
 .form { display: grid; gap: 10px; }
 .form h2 { margin: 8px 0 0; font-size: 1.1rem; }
 .form p { margin: 0; }
-ul.saved { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
-.saved-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-.saved-head .muted { margin: 0; white-space: nowrap; }
-.saved-result { font-size: 1.15rem; font-weight: 700; color: var(--ok); margin: 6px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* Saved calculations: one table per calculator; Open / Rename / Delete are columns. */
+.saved-groups { display: grid; gap: 12px; }
+details.saved-group { padding: 12px 12px 8px; }
+details.saved-group summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-height: 32px; }
+details.saved-group summary .muted { margin: 0; }
+.saved-title { font-weight: 700; font-size: 1.05rem; }
+.saved-eq { margin: 2px 0 8px; }
+table.saved { width: 100%; border-collapse: collapse; font-size: .92rem; }
+table.saved th { text-align: left; font-size: .8rem; font-weight: 600; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+table.saved td { padding: 8px 6px; vertical-align: top; }
+table.saved tbody tr + tr td { border-top: 1px solid var(--border); }
+table.saved th.act, table.saved td.act { width: 1%; text-align: center; padding-inline: 3px; }
+.card table.saved td.act button { min-height: 36px; padding: 4px 10px; font-size: .88rem; white-space: nowrap; }
+.saved-result { font-weight: 700; color: var(--ok); display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.small { font-size: .85rem; }
+td.col-name > * + * { margin-top: 3px; }
+td.col-name .fluid-line { margin: 3px 0 0; }
+td.col-name .notes-text { margin: 3px 0 0; }
+table.saved .col-result, table.saved .col-inputs, table.saved .col-when { display: none; }
+@media (max-width: 520px) {  /* phones: tighter action columns so the name column keeps its room */
+  details.saved-group { padding-inline: 10px; }
+  table.saved td { padding: 8px 4px; }
+  table.saved th.act, table.saved td.act { padding-inline: 2px; }
+  .card table.saved td.act button { min-height: 36px; padding: 4px 6px; font-size: .8rem; }
+  table.saved th.act { font-size: .7rem; }
+}
+@media (min-width: 760px) {  /* wide: result, inputs and date get their own columns */
+  table.saved .col-result, table.saved .col-inputs, table.saved .col-when { display: table-cell; }
+  table.saved .fold, table.saved .inputs-line { display: none; }
+  table.saved td.col-result { white-space: nowrap; }
+  table.saved td.col-when { white-space: nowrap; }
+  /* Same column widths in every group, so the tables line up. */
+  table.saved { table-layout: fixed; }
+  table.saved th:nth-child(1) { width: 30%; }
+  table.saved th:nth-child(2) { width: 22%; }
+  table.saved th:nth-child(4) { width: 9.5rem; }
+  table.saved th:nth-child(5) { width: 4.5rem; }
+  table.saved th:nth-child(6) { width: 5.8rem; }
+  table.saved th:nth-child(7) { width: 5.3rem; }
+  table.saved td.col-result { white-space: normal; }
+}
 .notes-text { white-space: pre-wrap; margin: 0 0 8px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 details.load-props { margin-top: 12px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
@@ -117,3 +154,36 @@ dl.defs dt { font-weight: 600; margin-top: 10px; }
 dl.defs dd { margin: 2px 0 0; line-height: 1.4; }
 dl.defs .units { display: block; font-size: .85rem; margin-top: 2px; }
 ul.refs { font-size: .9rem; color: var(--muted); }
+
+/* Result summary: shown in the side panel on wide screens; phones see the result in its input row. */
+.result-line { display: none; }
+
+/* --- Wide screens (computer browsers) -------------------------------------------- */
+@media (min-width: 960px) {
+  header { padding-inline: max(16px, calc((100% - 1240px) / 2 + 16px)); }
+  main { max-width: 1240px; padding: 20px 16px; }
+  .card { padding: 20px 24px; }
+  select.calc-picker { max-width: 480px; }
+  .view-switch { max-width: 480px; }
+  .split { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 28px; align-items: start; }
+  .split-side {
+    position: sticky; top: 16px; margin-top: 12px; padding: 4px 16px 8px; border-radius: 8px;
+    background: color-mix(in srgb, var(--brand) 5%, transparent); border: 1px solid var(--border);
+  }
+  .split-side .status:empty { display: none; }
+  /* Side panel is narrow: label above value, as on phones, so long results use the full width. */
+  .split-side dl.extras { grid-template-columns: 1fr; gap: 0; }
+  .split-side dl.extras dd { margin-bottom: 8px; }
+  .result-line { display: block; font-size: 1.45rem; font-weight: 700; color: var(--ok); margin: 12px 0 0; word-break: break-word; }
+  .result-line:empty::before { content: "Enter values to see the result"; font-size: .95rem; font-weight: 400; color: var(--muted); }
+  /* Inputs in two columns when the left side has room for both. */
+  .vars { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); column-gap: 20px; align-items: end; }
+  .row.target { margin-inline: 0; }
+  fieldset.conditions { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); column-gap: 20px; align-items: end; }
+  /* Properties: state inputs left, property table right. */
+  .props-split { grid-template-columns: minmax(300px, 1fr) minmax(0, 1.7fr); }
+  .props-split .split-side { position: static; background: transparent; border: 0; padding: 0; margin-top: 0; }
+  section.info, .card > .equation + .muted { max-width: 80ch; }
+  .form { max-width: 480px; margin-inline: auto; }
+  .card.form { max-width: 480px; }
+}
