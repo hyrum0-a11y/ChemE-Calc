@@ -662,7 +662,7 @@ function compareTable(cols, calc) {
     const x = it.inputs[key];
     if (!x) return { text: "" };
     const cond = calc?.conditions?.find((y) => y.key === key);
-    if (cond?.kind === "choice") return { text: cond.labels[x.unit] || x.unit };
+    if (cond?.kind === "choice") return { text: cond.labels[x.unit] || x.unit, wrap: true };
     return { text: qty(x.value, x.unit) };
   };
   const varRows = (calc?.variables || []).map((v) => ({ key: v.key, label: v.symbol, title: v.name }));
@@ -678,11 +678,18 @@ function compareTable(cols, calc) {
     const differs = new Set(cells.map((c) => c.text)).size > 1;  // highlight what changes between runs
     return el("tr", { class: [cls, differs && cols.length > 1 ? "differs" : ""].join(" ").trim() || false },
       el("th", { scope: "row", title: r.title }, el("b", {}, r.label), r.title ? el("span", { class: "row-name" }, " " + r.title) : ""),
-      ...cells.map((c) => el("td", { class: c.solved ? "solved" : false }, c.text)));
+      ...cells.map((c) => el("td", { class: [c.solved ? "solved" : "", c.wrap ? "wrap" : ""].join(" ").trim() || false }, c.text)));
   };
   const valueRows = [...varRows, ...condRows, ...extra].map((r) => row(r, cols.map((it) => cell(it, r.key))));
   const opt = (label, fn) => cols.some(fn)
     ? row({ label, title: "" }, cols.map((it) => ({ text: fn(it) || "" })), "meta") : "";
+
+  // Everything else the calculator computed (co-products, gas volumes, per-effect results, regime…).
+  const extraKeys = [...new Set(cols.flatMap((it) => Object.keys(it.result.extras || {})))];
+  const extrasRows = extraKeys.map((k) => row({ label: k === "regime" ? "Regime" : k, title: "" },
+    cols.map((it) => ({ text: it.result.extras?.[k] ?? "", wrap: true })), "calc"));
+  const section = (label) => el("tr", { class: "section" }, el("th", { scope: "rowgroup" }, label),
+    el("td", { colspan: cols.length }));
 
   return el("table", { class: "saved-cmp" },
     el("thead", {},
@@ -692,7 +699,7 @@ function compareTable(cols, calc) {
           el("div", { class: "muted small" }, savedWhen(it))))),
       el("tr", { class: "acts" }, el("th", { class: "corner" }), ...cols.map((it) => el("td", {}, actions(it, calc))))),
     el("tbody", {}, ...valueRows,
-      opt("Regime", (it) => it.result.extras?.regime),
+      extrasRows.length ? section("Calculated") : "", ...extrasRows,
       opt("Fluid", (it) => it.fluid && fluidText(it.fluid, calc)),
       opt("Notes", (it) => it.notes)));
 }
