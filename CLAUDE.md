@@ -36,6 +36,9 @@ and solve for any variable.
   - `model.py`: `Variable`, `Formula` (shared fields) and two kinds: `PowerLawFormula` (constant = Π xᵢ^aᵢ,
     solvable for any xᵢ) and `ExplicitFormula` (a hand-written `solve_fn` per variable, for sums such as
     rocket thrust F = ṁ·vₑ + (Pₑ − Pₐ)·Aₑ). `preset_label`/`preset_custom` name the preset picker.
+    An `ExplicitFormula`'s `solve_fn` also gets the conditions given (e.g. heat exchanger flow
+    arrangement); `conditions_label` titles their box. Without a closed form, solve with
+    `numeric.find_root`/`find_roots` on a relative residual (computed/target − 1).
   - `formulas/*.py`: one file per formula (or family, e.g. `electrolysis.py`). Register new
     ones in `registry.py`. Optional per formula: `category` (groups the picker), `presets`
     (named input sets, first applied by default, e.g. product z and M), and `extras`
