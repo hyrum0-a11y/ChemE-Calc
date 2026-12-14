@@ -41,7 +41,7 @@ def test_production_rate_cell_room():
     r = solve("production_rate", "mdot", {"I": (15, "kA"), "N": (100, "dimensionless"), "eff": (96, "percent"), **CL2})
     assert r.unit == "t/day"
     assert r.value == pytest.approx(0.96 * 15000 * 100 / (2 * F) * 0.070906 * 86400 / 1000, rel=1e-9)  # 45.72
-    assert r.extras["NaOH (100 % basis)"] == "51.58 t/day"
+    assert r.extras["NaOH (100 % basis)"] == "51.58 t/day (metric) · 56.85 short ton/day"
     assert r.extras["Cl₂ standard flow (dry)"].startswith("591.9 Nm³/h at 0 °C, 1 atm · 369.3 SCFM at 60 °F")
     assert r.extras["Cl₂ actual flow"] == "Enter operating temperature and pressure below"
     n = solve("production_rate", "N", {"mdot": (45.716, "t/day"), "I": (15, "kA"), "eff": (96, "percent"), **CL2})
@@ -52,7 +52,7 @@ def test_specific_energy():
     r = solve("specific_energy", "w", {"V": (3.0, "V"), "eff": (96, "percent"), **CL2})
     assert r.unit == "kWh/t"
     assert r.value == pytest.approx(2 * F * 3.0 / (0.070906 * 0.96) / 3600, rel=1e-9)  # 2362 kWh/t
-    assert r.extras["Per t NaOH co-product"] == "2,094 kWh/t"
+    assert r.extras["Per ton NaOH co-product"] == "2,094 kWh/t (metric) · 1,900 kWh/short ton"
     v = solve("specific_energy", "V", {"w": (2362.4, "kWh/t"), "eff": (96, "percent"), **CL2})
     assert v.value == pytest.approx(3.0, rel=1e-4)
 
@@ -91,3 +91,20 @@ def test_bad_efficiency():
 
     with pytest.raises(CalcError, match="greater than zero"):
         solve("faraday", "m", {"I": (1, "kA"), "t": (1, "h"), "eff": (0, "percent"), **CL2})
+
+
+def test_short_tons():
+    base = {"I": (15, "kA"), "N": (100, "dimensionless"), "eff": (96, "percent"), **CL2}
+    metric = solve("production_rate", "mdot", base, "t/day").value
+    short = solve("production_rate", "mdot", base, "short_ton/day")
+    assert short.unit == "short_ton/day"
+    assert short.value == pytest.approx(metric * 1000 / 907.18474, rel=1e-12)  # 50.39 short ton/day
+    inputs = {k: v for k, v in base.items() if k != "N"} | {"mdot": (short.value, "short_ton/day")}
+    n = solve("production_rate", "N", inputs)
+    assert n.value == pytest.approx(100, rel=1e-9)
+    # Faraday: 1 short ton of Cl2 per day needs 0.90718 times the current for 1 t/day
+    i_t = solve("faraday", "I", {"m": (1, "t"), "t": (1, "day"), "eff": (95, "percent"), **CL2}).value
+    i_st = solve("faraday", "I", {"m": (1, "short_ton"), "t": (1, "day"), "eff": (95, "percent"), **CL2}).value
+    assert i_st / i_t == pytest.approx(0.90718474, rel=1e-12)
+    w = solve("specific_energy", "w", {"V": (3.0, "V"), "eff": (96, "percent"), **CL2}, "kWh/short_ton")
+    assert w.value == pytest.approx(2362.4 * 0.90718474, rel=1e-4)

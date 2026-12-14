@@ -17,9 +17,12 @@ function el(tag, attrs = {}, ...children) {
   return n;
 }
 
-const unitLabel = (u) => u === "dimensionless" ? "—" : u === "percent" ? "%" : u === "g_0" ? "g (g₀)"
+// Tons are ambiguous: pint's "t" is the metric tonne, "short_ton" the US 2,000 lb ton.
+const TON_LABELS = { "t": "t (metric)", "t/day": "t/day (metric)", "kWh/t": "kWh/t (metric)",
+  "short_ton": "short ton", "short_ton/day": "short ton/day", "kWh/short_ton": "kWh/short ton" };
+const unitLabel = (u) => TON_LABELS[u] || (u === "dimensionless" ? "—" : u === "percent" ? "%" : u === "g_0" ? "g (g₀)"
   : u === "s_Isp" ? "s (Isp)"
-  : u.replace(/deg([CFR])/, "°$1").replaceAll("**3", "³").replaceAll("**2", "²").replaceAll("*", "·").replace("lb_mol", "lbmol");
+  : u.replace(/deg([CFR])/, "°$1").replaceAll("**3", "³").replaceAll("**2", "²").replaceAll("*", "·").replace("lb_mol", "lbmol"));
 
 function fmt(x) {
   if (!isFinite(x)) return String(x);
@@ -107,7 +110,7 @@ function select(id, preset) {
 
 // Labels for compound units the generic rule renders poorly (heat-transfer coefficients, tons).
 const UNIT_LABELS = { "Btu/(hour*ft**2*delta_degF)": "Btu/(h·ft²·°F)", "W/(m**2*K)": "W/(m²·K)",
-  "kW/(m**2*K)": "kW/(m²·K)", "short_ton/day": "short ton/day" };
+  "kW/(m**2*K)": "kW/(m²·K)" };
 const unitText = (u) => UNIT_LABELS[u] || unitLabel(u);
 
 function render() {
