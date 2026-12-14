@@ -52,47 +52,36 @@ button.account {
 .form { display: grid; gap: 10px; }
 .form h2 { margin: 8px 0 0; font-size: 1.1rem; }
 .form p { margin: 0; }
-/* Saved calculations: one table per calculator; Open / Rename / Delete are columns. */
+/* Saved calculations: one collapsible group per calculator. */
 .saved-groups { display: grid; gap: 12px; }
+.saved-groups > details { min-width: 0; }  /* let the table scroll inside the card, not widen the page */
 details.saved-group { padding: 12px 12px 8px; }
 details.saved-group summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-height: 32px; }
 details.saved-group summary .muted { margin: 0; }
 .saved-title { font-weight: 700; font-size: 1.05rem; }
 .saved-eq { margin: 2px 0 8px; }
-table.saved { width: 100%; border-collapse: collapse; font-size: .92rem; }
-table.saved th { text-align: left; font-size: .8rem; font-weight: 600; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-table.saved td { padding: 8px 6px; vertical-align: top; }
-table.saved tbody tr + tr td { border-top: 1px solid var(--border); }
-table.saved th.act, table.saved td.act { width: 1%; text-align: center; padding-inline: 3px; }
-.card table.saved td.act button { min-height: 36px; padding: 4px 10px; font-size: .88rem; white-space: nowrap; }
-.saved-result { font-weight: 700; color: var(--ok); display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.small { font-size: .85rem; }
-td.col-name > * + * { margin-top: 3px; }
-td.col-name .fluid-line { margin: 3px 0 0; }
-td.col-name .notes-text { margin: 3px 0 0; }
-table.saved .col-result, table.saved .col-inputs, table.saved .col-when { display: none; }
-@media (max-width: 520px) {  /* phones: tighter action columns so the name column keeps its room */
+/* Comparison table: a column per saved calculation, a row per variable; first column stays put. */
+table.saved-cmp { border-collapse: separate; border-spacing: 0; font-size: .85rem; }
+table.saved-cmp th, table.saved-cmp td { padding: 4px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+table.saved-cmp td { white-space: nowrap; min-width: 6rem; max-width: 13rem; }
+table.saved-cmp tbody th { position: sticky; left: 0; z-index: 1; background: var(--card); font-weight: 400; white-space: nowrap; max-width: 10rem; overflow: hidden; text-overflow: ellipsis; }
+table.saved-cmp th.corner { position: sticky; left: 0; z-index: 1; background: var(--card); }
+table.saved-cmp tbody th .row-name { font-size: .75rem; color: var(--muted); }
+table.saved-cmp thead th { white-space: normal; min-width: 6rem; max-width: 11rem; font-weight: 400; border-bottom: 0; padding-bottom: 2px; }
+.col-title { font-weight: 700; line-height: 1.2; }
+table.saved-cmp tr.acts td, table.saved-cmp tr.acts th { border-bottom: 2px solid var(--border); padding-top: 2px; padding-bottom: 6px; }
+div.acts { display: flex; gap: 4px; }
+.card div.acts button { min-height: 30px; min-width: 30px; padding: 2px 7px; font-size: .78rem; }
+table.saved-cmp td.solved { font-weight: 700; color: var(--ok); background: color-mix(in srgb, var(--brand) 9%, transparent); }
+table.saved-cmp tr.differs th { color: var(--ok); }
+table.saved-cmp tr.differs th::before { content: "● "; font-size: .6rem; vertical-align: middle; }
+table.saved-cmp tr.meta td { white-space: normal; font-size: .8rem; }
+.saved-legend { font-size: .78rem; margin: 6px 0 0; }
+@media (max-width: 520px) {  /* phones: narrower row labels so more saves fit across */
   details.saved-group { padding-inline: 10px; }
-  table.saved td { padding: 8px 4px; }
-  table.saved th.act, table.saved td.act { padding-inline: 2px; }
-  .card table.saved td.act button { min-height: 36px; padding: 4px 6px; font-size: .8rem; }
-  table.saved th.act { font-size: .7rem; }
+  table.saved-cmp tbody th { max-width: 7rem; padding-left: 2px; }
 }
-@media (min-width: 760px) {  /* wide: result, inputs and date get their own columns */
-  table.saved .col-result, table.saved .col-inputs, table.saved .col-when { display: table-cell; }
-  table.saved .fold, table.saved .inputs-line { display: none; }
-  table.saved td.col-result { white-space: nowrap; }
-  table.saved td.col-when { white-space: nowrap; }
-  /* Same column widths in every group, so the tables line up. */
-  table.saved { table-layout: fixed; }
-  table.saved th:nth-child(1) { width: 30%; }
-  table.saved th:nth-child(2) { width: 22%; }
-  table.saved th:nth-child(4) { width: 9.5rem; }
-  table.saved th:nth-child(5) { width: 4.5rem; }
-  table.saved th:nth-child(6) { width: 5.8rem; }
-  table.saved th:nth-child(7) { width: 5.3rem; }
-  table.saved td.col-result { white-space: normal; }
-}
+.small { font-size: .85rem; }
 .notes-text { white-space: pre-wrap; margin: 0 0 8px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 details.load-props { margin-top: 12px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }

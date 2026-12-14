@@ -630,7 +630,8 @@ async function showSaved() {
 
 const savedOpen = new Set();  // calculator ids whose saved group is expanded (this visit only)
 
-// Saved calculations as tables, one per calculator (grouped in picker order), newest first in each.
+// Saved calculations: one comparison table per calculator. Each saved calculation is a column
+// (newest on the left); rows are every variable, so runs line up side by side. Scrolls sideways.
 function savedTable(items) {
   const order = (id) => { const i = state.calcs.findIndex((c) => c.id === id); return i < 0 ? 1e9 : i; };
   const groups = new Map();
@@ -638,66 +639,87 @@ function savedTable(items) {
     if (!groups.has(it.calculator)) groups.set(it.calculator, []);
     groups.get(it.calculator).push(it);
   }
-  return el("div", { class: "saved-groups" }, ...[...groups].map(([id, rows]) => {
+  return el("div", { class: "saved-groups" }, ...[...groups].map(([id, cols]) => {
     const calc = state.calcs.find((c) => c.id === id);
     // Collapsed until tapped; stays open across Rename/Delete refreshes.
     return el("details", { class: "card saved-group", open: savedOpen.has(id),
       ontoggle: (e) => { e.target.open ? savedOpen.add(id) : savedOpen.delete(id); } },
       el("summary", {}, el("span", { class: "saved-title" }, calc?.name || id),
-        el("span", { class: "muted" }, `${calc?.category ? calc.category + " · " : ""}${rows.length} saved`)),
+        el("span", { class: "muted" }, `${calc?.category ? calc.category + " · " : ""}${cols.length} saved`)),
       calc ? el("p", { class: "muted saved-eq" }, calc.equation) : "",
-      el("div", { class: "table-wrap" }, el("table", { class: "saved" },
-        el("thead", {}, el("tr", {},
-          el("th", { scope: "col" }, "Name"), el("th", { scope: "col", class: "col-result" }, "Result"),
-          el("th", { scope: "col", class: "col-inputs" }, "Inputs"), el("th", { scope: "col", class: "col-when" }, "Saved"),
-          el("th", { scope: "col", class: "act" }, "Open"), el("th", { scope: "col", class: "act" }, "Rename"),
-          el("th", { scope: "col", class: "act" }, "Delete"))),
-        el("tbody", {}, ...rows.map((it) => savedRow(it, calc))))));
+      el("div", { class: "table-wrap" }, compareTable(cols, calc)),
+      el("p", { class: "muted saved-legend" }, "Shaded = the value solved for. ● = differs between saves. ✎ rename, ✕ delete."));
   }));
 }
 
-function savedRow(item, calc) {
-  const v = calc?.variables.find((x) => x.key === item.solve_for);
+const noUnit = (u) => !u || u === "dimensionless";
+const qty = (x, unit) => `${fmt(x)}${noUnit(unit) ? "" : " " + unitText(unit)}`;
+
+function compareTable(cols, calc) {
+  // Each column's value for a row key: the solved-for result, an input, or a condition.
+  const cell = (it, key) => {
+    if (key === it.solve_for) return { text: qty(it.result.value, it.result.unit), solved: true };
+    const x = it.inputs[key];
+    if (!x) return { text: "" };
+    const cond = calc?.conditions?.find((y) => y.key === key);
+    if (cond?.kind === "choice") return { text: cond.labels[x.unit] || x.unit };
+    return { text: qty(x.value, x.unit) };
+  };
+  const varRows = (calc?.variables || []).map((v) => ({ key: v.key, label: v.symbol, title: v.name }));
+  const used = (key) => cols.some((it) => it.inputs[key] || it.solve_for === key);
+  const condRows = (calc?.conditions || []).filter((x) => used(x.key))
+    .map((x) => ({ key: x.key, label: x.symbol || x.name, title: x.name }));
+  // Inputs from a calculator that no longer lists them still show, by key.
+  const known = new Set([...varRows, ...condRows].map((r) => r.key));
+  const extra = [...new Set(cols.flatMap((it) => [it.solve_for, ...Object.keys(it.inputs)]))]
+    .filter((k) => !known.has(k)).map((k) => ({ key: k, label: k, title: k }));
+
+  const row = (r, cells, cls = "") => {
+    const differs = new Set(cells.map((c) => c.text)).size > 1;  // highlight what changes between runs
+    return el("tr", { class: [cls, differs && cols.length > 1 ? "differs" : ""].join(" ").trim() || false },
+      el("th", { scope: "row", title: r.title }, el("b", {}, r.label), r.title ? el("span", { class: "row-name" }, " " + r.title) : ""),
+      ...cells.map((c) => el("td", { class: c.solved ? "solved" : false }, c.text)));
+  };
+  const valueRows = [...varRows, ...condRows, ...extra].map((r) => row(r, cols.map((it) => cell(it, r.key))));
+  const opt = (label, fn) => cols.some(fn)
+    ? row({ label, title: "" }, cols.map((it) => ({ text: fn(it) || "" })), "meta") : "";
+
+  return el("table", { class: "saved-cmp" },
+    el("thead", {},
+      el("tr", {}, el("th", { class: "corner" }),
+        ...cols.map((it) => el("th", { scope: "col" },
+          el("div", { class: "col-title" }, it.name),
+          el("div", { class: "muted small" }, savedWhen(it))))),
+      el("tr", { class: "acts" }, el("th", { class: "corner" }), ...cols.map((it) => el("td", {}, actions(it, calc))))),
+    el("tbody", {}, ...valueRows,
+      opt("Regime", (it) => it.result.extras?.regime),
+      opt("Fluid", (it) => it.fluid && fluidText(it.fluid, calc)),
+      opt("Notes", (it) => it.notes)));
+}
+
+function savedWhen(item) {
   const d = new Date(item.updated_at);
-  const when = d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  return d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
     year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
-  const unit = item.result.unit === "dimensionless" ? "" : unitText(item.result.unit);
-  const result = () => el("span", { class: "saved-result" },
-    `${v ? v.symbol : item.solve_for} = ${fmt(item.result.value)} ${unit}`.trim(),
-    item.result.extras?.regime ? el("span", { class: "regime" }, item.result.extras.regime) : "");
-  const inputs = Object.entries(item.inputs).map(([k, x]) => {
-    const cond = calc?.conditions?.find((y) => y.key === k);
-    if (cond?.kind === "choice") return cond.labels[x.unit] || x.unit;
-    const iv = calc?.variables.find((y) => y.key === k) || cond;
-    const u = x.unit || iv?.default_unit || "";
-    return `${iv ? iv.symbol : k} = ${fmt(x.value)} ${u === "dimensionless" ? "" : unitText(u)}`.trim();
-  });
-  const btn = (label, attrs, onclick) => el("td", { class: "act" },
-    el("button", { type: "button", "aria-label": `${label} “${item.name}”`, title: label, ...attrs, onclick }, label));
-  return el("tr", {},
-    el("td", { class: "col-name" },
-      el("strong", {}, item.name),
-      // On phones the result, inputs and date columns fold into this cell.
-      el("div", { class: "fold" }, result()),
-      el("div", { class: "fold muted small" }, when),
-      el("div", { class: "muted small inputs-line" }, inputs.join(", ")),
-      item.fluid ? el("div", { class: "small fluid-line" }, "Fluid: ", fluidText(item.fluid, calc)) : "",
-      item.notes ? el("div", { class: "notes-text small" }, item.notes) : ""),
-    el("td", { class: "col-result" }, result()),
-    el("td", { class: "col-inputs small" }, ...inputs.map((t) => el("div", {}, t))),
-    el("td", { class: "col-when small muted" }, when),
-    calc ? btn("Open", { class: "primary" }, () => openSaved(item)) : el("td", { class: "act muted" }, "—"),
-    btn("Rename", {}, async () => {
+}
+
+function actions(item, calc) {
+  // Compact: Open spelled out, Rename and Delete as symbols (names in the tooltip and for screen readers).
+  const btn = (label, cls, onclick, text = label) => el("button", { type: "button", class: cls || false,
+    title: label, "aria-label": `${label} “${item.name}”`, onclick }, text);
+  return el("div", { class: "acts" },
+    calc ? btn("Open", "primary", () => openSaved(item)) : "",
+    btn("Rename", "", async () => {
       const name = prompt("Rename", item.name);
       if (!name || !name.trim()) return;
       await api(`/api/calculations/${item.id}`, { method: "PATCH", body: { name } }).catch((e) => alert(e.message));
       showSaved();
-    }),
-    btn("Delete", { class: "danger" }, async () => {
+    }, "✎"),
+    btn("Delete", "danger", async () => {
       if (!confirm(`Delete “${item.name}”?`)) return;
       await api(`/api/calculations/${item.id}`, { method: "DELETE" }).catch((e) => alert(e.message));
       showSaved();
-    }));
+    }, "✕"));
 }
 
 function openSaved(item) {
