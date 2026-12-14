@@ -447,7 +447,7 @@ EVAPORATOR = ExplicitFormula(
     solve_fn=_solve,
     extras=_extras,
     conditions=CONDITIONS,
-    conditions_legend="Evaporator conditions",
+    conditions_label="Evaporator conditions",
     presets=(Preset("membrane", "Membrane caustic 32 → 50 %",
                     {"xF": (32, "percent"), "xP": (50, "percent"), "W": (100, "short_ton/day")}),),
     preset_label="Duty",

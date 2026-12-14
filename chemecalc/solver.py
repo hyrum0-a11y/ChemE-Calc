@@ -107,8 +107,8 @@ def solve(calc_id: str, solve_for: str, inputs: Inputs, output_unit: str | None 
         value, unit = inputs[key]
         known[key] = _to_quantity(formula, key, value, unit)
 
-    target = formula.var(solve_for)
     conds = _conditions(formula.conditions, inputs)
+    target = formula.var(solve_for)
     if isinstance(formula, ExplicitFormula):
         si_known = {k: float(q.to(formula.var(k).dimension).magnitude) for k, q in known.items()}
         x = formula.solve_fn(solve_for, si_known | conds)

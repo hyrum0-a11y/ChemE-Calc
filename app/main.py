@@ -83,7 +83,7 @@ def list_calculators() -> list[dict]:
                         for p in f.presets],
             "preset_label": f.preset_label,
             "preset_custom": f.preset_custom,
-            "conditions_legend": f.conditions_legend,
+            "conditions_label": f.conditions_label,
             "solvable": list(f.solvable) if f.solvable is not None else None,
         }
         for f in CALCULATORS.values()

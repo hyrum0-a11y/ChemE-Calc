@@ -12,3 +12,4 @@ ureg.define("lbmol = 453.59237 * mol = lb_mol = pound_mole")
 ureg.define("psia = psi")  # absolute; gauge units (psig, barg, kPag) are handled by the solver
 # Specific impulse in seconds as a velocity: c = Isp * g0, so "311 s_Isp" = 3,050 m/s.
 ureg.define("s_Isp = standard_gravity * second")
+ureg.define("MMBtu = 1e6 * Btu")  # million Btu, as in MMBtu/hr heat duties

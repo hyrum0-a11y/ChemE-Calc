@@ -36,6 +36,9 @@ and solve for any variable.
   - `model.py`: `Variable`, `Formula` (shared fields) and two kinds: `PowerLawFormula` (constant = Π xᵢ^aᵢ,
     solvable for any xᵢ) and `ExplicitFormula` (a hand-written `solve_fn` per variable, for sums such as
     rocket thrust F = ṁ·vₑ + (Pₑ − Pₐ)·Aₑ). `preset_label`/`preset_custom` name the preset picker.
+    An `ExplicitFormula`'s `solve_fn` also gets the conditions given (e.g. heat exchanger flow
+    arrangement); `conditions_label` titles their box. Without a closed form, solve with
+    `numeric.find_root`/`find_roots` on a relative residual (computed/target − 1).
   - `formulas/*.py`: one file per formula (or family, e.g. `electrolysis.py`). Register new
     ones in `registry.py`. Optional per formula: `category` (groups the picker), `presets`
     (named input sets, first applied by default, e.g. product z and M), and `extras`
@@ -45,9 +48,7 @@ and solve for any variable.
     assumptions" tab shows them and a test fails if a variable has no definition. Optional
     `conditions` (`Condition`: quantity or choice, never solved for) feed `extras` only, e.g.
     operating T/P for actual gas volume; gauge units (psig, kPag, barg) get `P_atm` added.
-    An `ExplicitFormula`'s `solve_fn` also receives the conditions given (e.g. the evaporator's
-    steam pressure and number of effects). `conditions_legend` titles the conditions box;
-    `solvable` limits the "Solve for" list (None = every variable).
+    `solvable` limits the "Solve for" list (None = every variable), e.g. the evaporator.
   - `solver.py`: `solve(calc_id, solve_for, inputs, output_unit)`; raises `CalcError` on bad input.
   - `naoh.py`: NaOH–water vapour pressure / boiling point / enthalpy (Olsson et al. 1997), pinned
     to the steam tables at the pure-water end. Used by `formulas/evaporator.py` (multiple-effect

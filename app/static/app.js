@@ -22,7 +22,8 @@ const TON_LABELS = { "t": "t (metric)", "t/day": "t/day (metric)", "kWh/t": "kWh
   "short_ton": "short ton", "short_ton/day": "short ton/day", "kWh/short_ton": "kWh/short ton" };
 const unitLabel = (u) => TON_LABELS[u] || (u === "dimensionless" ? "—" : u === "percent" ? "%" : u === "g_0" ? "g (g₀)"
   : u === "s_Isp" ? "s (Isp)"
-  : u.replace(/deg([CFR])/, "°$1").replaceAll("**3", "³").replaceAll("**2", "²").replaceAll("*", "·").replace("lb_mol", "lbmol"));
+  : u === "ton_of_refrigeration" ? "TR (ton refrig.)" : u === "um" ? "µm"
+  : u.replace(/delta_deg([CFR])/, "Δ°$1").replace(/deg([CFR])/, "°$1").replaceAll("**3", "³").replaceAll("**2", "²").replaceAll("*", "·").replace("lb_mol", "lbmol"));
 
 function fmt(x) {
   if (!isFinite(x)) return String(x);
@@ -224,7 +225,7 @@ function conditionsBox(c) {
     ...x.units.map((u) => el("option", { value: u, selected: u === (saved.unit || x.units[0]) }, unitText(u))));
     return el("div", { class: "row" }, el("span", { class: "name" }, `${x.symbol} · ${x.name}`), input, unit);
   });
-  return el("fieldset", { class: "conditions" }, el("legend", {}, c.conditions_legend), ...rows);
+  return el("fieldset", { class: "conditions" }, el("legend", {}, c.conditions_label || "Operating conditions"), ...rows);
 }
 
 // --- Fluid properties ---------------------------------------------------------------

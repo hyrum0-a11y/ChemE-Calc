@@ -184,7 +184,7 @@ def test_errors():
 def test_api_lists_solvable_and_legend(client):
     c = next(x for x in client.get("/api/calculators").json() if x["id"] == "naoh_evaporator")
     assert c["solvable"] == ["S", "W", "xF", "xP"]
-    assert c["conditions_legend"] == "Evaporator conditions"
+    assert c["conditions_label"] == "Evaporator conditions"
     assert c["category"] == "Electrolysis"
     r = client.post("/api/calculators/naoh_evaporator/solve", json={
         "solve_for": "S", "inputs": {k: {"value": v, "unit": u} for k, (v, u) in PLANT.items()},

@@ -70,8 +70,9 @@ class Formula:
     assumptions: tuple[str, ...] = field(default_factory=tuple)
     references: tuple[str, ...] = field(default_factory=tuple)
     extras: ExtrasFn | None = field(default=None, compare=False)
-    conditions: tuple[Condition, ...] = field(default_factory=tuple)  # optional, feed `extras` (and `solve_fn`)
-    conditions_legend: str = "Operating conditions (for actual gas volume)"  # heading of the conditions box
+    conditions: tuple[Condition, ...] = field(default_factory=tuple)  # optional; feed `extras` (and an
+    # ExplicitFormula's solve_fn), never solved for
+    conditions_label: str = "Operating conditions (for actual gas volume)"  # heading of the conditions box
     solvable: tuple[str, ...] | None = None  # variables offered in "Solve for"; None = all
 
     def var(self, key: str) -> Variable:

@@ -25,6 +25,13 @@ as an app (PWA), so a single codebase serves web and mobile.
   kgf/lbf, Isp, pressure thrust, sea-level vs vacuum, nozzle expansion), and rocket
   acceleration in g (a = N·ṁ·c/m) with real-engine presets (Merlin 1D, F-1, RD-180, Raptor 2,
   RS-25, RL10, AJ10, Shuttle SRB, SPT-100, NSTAR), thrust-to-weight and net liftoff acceleration.
+- **Heat transfer**: heat duty Q = ṁ·cp·ΔT and Q = ṁ·λ (steam and Cl₂ latent-heat presets);
+  exchanger design Q = U·A·F·LMTD (counter, co-current, 1–3 shell passes with the exact F
+  factor; solve for any temperature too); ε-NTU rating with outlet temperatures (incl.
+  cross-flow); overall U from film, wall and fouling resistances (shows controlling
+  resistance and capacity lost to fouling; tube-material presets incl. titanium and nickel);
+  tube-side film coefficient (Gnielinski or Dittus-Boelter, loads ρ, μ, cp, k from a fluid);
+  Darcy-Weisbach pressure drop with Colebrook friction factor.
 - **Definitions & assumptions**: every calculator (and the Properties tab) has a second
   tab explaining each variable, when the formula is valid, and references.
 - **Fluid properties**: density, viscosity, Cp, k, enthalpy, saturation T/P and more
