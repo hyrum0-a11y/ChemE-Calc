@@ -78,11 +78,11 @@ def test_presets_and_units_are_valid():
     from chemecalc.units import ureg
 
     for calc in CALCULATORS.values():
-        keys = {v.key for v in calc.variables}
-        for p in calc.presets:
+        dims = {v.key: v.dimension for v in calc.variables} | {c.key: c.dimension for c in calc.conditions}
+        for p in calc.presets:  # a preset may also fill quantity conditions (e.g. gas moles ν)
             for k, (val, unit) in p.values.items():
-                assert k in keys
-                assert ureg(unit).dimensionality == ureg(calc.var(k).dimension).dimensionality
+                assert dims.get(k), (calc.id, p.id, k)
+                assert ureg(unit).dimensionality == ureg(dims[k]).dimensionality
     assert CALCULATORS["faraday"].presets[0].id == "cl2"
 
 

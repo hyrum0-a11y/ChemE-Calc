@@ -49,11 +49,16 @@ and solve for any variable.
     `conditions` (`Condition`: quantity or choice, never solved for) feed `extras` only, e.g.
     operating T/P for actual gas volume; gauge units (psig, kPag, barg) get `P_atm` added.
     `solvable` limits the "Solve for" list (None = every variable), e.g. the evaporator.
+    A preset may also fill quantity conditions (e.g. gas moles ν in `redox.py`); `Condition(positive=False)`
+    allows zero or negative values.
   - `solver.py`: `solve(calc_id, solve_for, inputs, output_unit)`; raises `CalcError` on bad input.
   - `naoh.py`: NaOH–water vapour pressure / boiling point / enthalpy (Olsson et al. 1997), pinned
     to the steam tables at the pure-water end. Used by `formulas/evaporator.py` (multiple-effect
     caustic evaporator: iterative equal-area design, `design()` returns per-effect results;
     optional `Brine` stage heated by depleted brine after the first effect on the liquor path).
+  - `brine.py`: chlor-alkali electrolyte activities for `formulas/redox.py`: NaCl γ± and a_w (Pitzer,
+    PHREEQC pitzer.dat parameters), NaOH γ± (Hamer & Wu 25 °C table, T-corrected by Pitzer ≤ 6 m and
+    Gibbs–Helmholtz with `naoh.py` enthalpies above).
   - `gas.py`: real-gas Z (CoolProp) and water saturation for standard/actual gas volumes.
   - `errors.py`: `CalcError` (re-exported by `solver`), kept apart to avoid import cycles.
   - `units.py`: the single shared pint `ureg`; add engineering unit aliases here (e.g. `s_Isp`,

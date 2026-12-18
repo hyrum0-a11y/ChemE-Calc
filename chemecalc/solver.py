@@ -78,7 +78,7 @@ def _conditions(conds: tuple[Condition, ...], inputs: Inputs) -> dict[str, objec
         m = _quantity(c.name, value, GAUGE.get(unit, unit), c.dimension)
         if gauge:
             m += p_atm
-        if m <= 0:
+        if c.positive and m <= 0:
             raise CalcError(f"{c.name} must be greater than zero (absolute)"
                             + (" — check the atmospheric pressure" if gauge else ""))
         if key == P_ATM_KEY:

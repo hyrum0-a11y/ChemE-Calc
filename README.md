@@ -15,6 +15,13 @@ as an app (PWA), so a single codebase serves web and mobile.
   salt and water use, and gas volumes: standard (Nm³ at 0 °C/1 atm and SCF at 60 °F/14.696
   psia) and, with optional operating T and P (gauge or absolute), actual m³/h and ACFM, dry
   or water-saturated. Real-gas Z for Cl₂, H₂ and O₂ comes from CoolProp.
+- **Cell voltage from reduction potentials** (in Electrolysis): E = E°cat − E°an corrected
+  to your temperature (dE°/dT and optional ΔCp°) and gas pressures (gauge or absolute, dry
+  or wet) with the Nernst equation; solve for E, either E°, T, Q, n or dE°/dT. Cell presets:
+  chlor-alkali, O₂-depolarised cathode, HCl, alkaline and PEM water electrolysis, H₂–O₂ fuel
+  cell, Daniell. Shows ΔG, decomposition voltage and the thermoneutral voltage. For
+  chlor-alkali, brine (g/L NaCl) and caustic (wt % NaOH) strengths give the ion and water
+  activities (Pitzer for NaCl; Hamer & Wu + Olsson enthalpies for strong NaOH, 0–100 °C).
 - **Caustic (NaOH) multiple-effect evaporator** (in Electrolysis): e.g. membrane caustic
   32 → 50 %, 1–4 effects, forward or backward feed, equal area per effect. Gives live steam,
   economy, steam per ton NaOH, and per effect the pressure, boiling point and its elevation
