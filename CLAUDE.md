@@ -49,6 +49,8 @@ and solve for any variable.
     `conditions` (`Condition`: quantity or choice, never solved for) feed `extras` only, e.g.
     operating T/P for actual gas volume; gauge units (psig, kPag, barg) get `P_atm` added.
     `solvable` limits the "Solve for" list (None = every variable), e.g. the evaporator.
+    A preset may also fill quantity conditions (e.g. gas moles ν in `redox.py`); `Condition(positive=False)`
+    allows zero or negative values.
   - `solver.py`: `solve(calc_id, solve_for, inputs, output_unit)`; raises `CalcError` on bad input.
   - `naoh.py`: NaOH–water vapour pressure / boiling point / enthalpy (Olsson et al. 1997), pinned
     to the steam tables at the pure-water end. Used by `formulas/evaporator.py` (multiple-effect

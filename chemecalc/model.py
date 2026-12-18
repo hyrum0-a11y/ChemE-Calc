@@ -43,6 +43,7 @@ class Condition:
     units: tuple[str, ...]  # suggested units (first = default), or the choice ids
     default: tuple[float, str] | None = None  # prefilled value and unit; None = left blank
     labels: Mapping[str, str] = field(default_factory=dict)  # choice id -> label shown
+    positive: bool = True  # quantity must be > 0 (False e.g. for a signed coefficient)
 
 
 # Extra results shown with a solution: gets every variable's value in its `dimension`
