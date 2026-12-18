@@ -9,7 +9,8 @@ from chemecalc.gas import water_vapour_pressure
 
 F, R, T0 = 96485.33212, 8.314462618, 298.15
 CALC = CALCULATORS["redox_cell"]
-CHLOR = dict(CALC.presets[0].values)  # chlor-alkali, applied by default
+CHLOR_ALL = dict(CALC.presets[0].values)  # chlor-alkali, applied by default (with brine and caustic)
+CHLOR = {k: v for k, v in CHLOR_ALL.items() if k not in ("c_NaCl", "w_NaOH")}  # standard activities
 
 
 def preset(id_):
@@ -47,7 +48,7 @@ def test_gauge_and_wet_chlor_alkali():
     p_an = P - 0.865 * psat
     p_cat = P - naoh.water_activity(0.32, 90) * psat
     dry = solve("redox_cell", "E", {k: v for k, v in inputs.items() if k != "wet"
-                                    and not k.startswith("P_")}).value  # 1 bar
+                                    and not k.startswith("P_")}).value  # 1 bar (Q = 1)
     assert r.value == pytest.approx(dry - R * T / (2 * F) * math.log(p_an / 1e5 * p_cat / 1e5), abs=1e-6)
     assert "water vapour" in r.extras["Gas pressure term"]
 
@@ -102,3 +103,56 @@ def test_bad_inputs():
                                           "wet": (0, "water")})
     with pytest.raises(CalcError, match="greater than zero"):
         solve("redox_cell", "E", CHLOR | {"T": (25, "degC"), "Q": (0, "dimensionless")})
+
+
+def test_brine_and_caustic_activities_by_hand():
+    from chemecalc import brine
+
+    T = 363.15
+    assert CHLOR_ALL["c_NaCl"] == (200.0, "g/L") and CHLOR_ALL["w_NaOH"] == (32.0, "percent")
+    r = solve("redox_cell", "E", CHLOR_ALL | {"T": (90, "degC")})
+    plain = solve("redox_cell", "E", CHLOR | {"T": (90, "degC")}).value
+    m_cl, m_oh = brine.nacl_molality(200), brine.naoh_molality(0.32)
+    g_cl, _ = brine.nacl(m_cl, T)
+    g_oh, aw = brine.naoh_gamma(m_oh, T), naoh.water_activity(0.32, 90)
+    q = (g_oh * m_oh) ** 4 / ((g_cl * m_cl) ** 4 * aw ** 2)
+    assert r.value == pytest.approx(plain - R * T / (2 * F) * math.log(q), abs=1e-9)
+    assert -2.34 < r.value < -2.31  # about 160 mV beyond standard activities
+    line = r.extras["Brine and caustic activities"]
+    assert "Na⁺ crossing the membrane" in line and "a_w = 0.865" in line
+
+
+def test_activity_models_against_published_values():
+    from chemecalc import brine
+
+    # Hamer & Wu 1972, NaCl at 25 °C (Pitzer reproduces within 0.4 %)
+    for m, g in ((1.0, 0.657), (3.0, 0.714), (4.0, 0.783), (5.0, 0.874), (6.0, 0.986)):
+        assert brine.nacl(m, T0)[0] == pytest.approx(g, rel=4e-3), m
+    # NaOH at 25 °C goes through the Hamer & Wu table
+    for m, g in ((2, 0.714), (10, 3.258), (12, 5.241)):
+        assert brine.naoh_gamma(m, T0) == pytest.approx(g, rel=1e-9)
+    assert brine.a_phi(T0) == pytest.approx(0.3915, rel=2e-3)
+    # 200 g/L brine: 3.68 mol/kg, water activity 0.865 (Robinson & Stokes, as used for wet Cl₂)
+    m = brine.nacl_molality(200)
+    assert m == pytest.approx(3.68, abs=0.01)
+    assert brine.nacl(m, T0)[1] == pytest.approx(0.865, abs=0.002)
+    # strong caustic's γ± falls with temperature (large heat of dilution)
+    assert brine.naoh_gamma(11.76, 363.15) < 0.5 * brine.naoh_gamma(11.76, T0)
+
+
+def test_odc_and_strengths_outside_chlor_alkali():
+    odc = preset("odc")
+    assert "c_NaCl" in odc
+    base = odc | {"T": (90, "degC")}
+    E = solve("redox_cell", "E", base).value
+    for key in ("E_cat", "E_an", "T"):
+        inputs = {k: v for k, v in (base | {"E": (E, "V")}).items() if k != key}
+        assert solve("redox_cell", key, inputs, base[key][1]).value == pytest.approx(base[key][0], abs=1e-7), key
+    r = solve("redox_cell", "E", preset("water_alk") | {"T": (25, "degC"), "c_NaCl": (200, "g/L"),
+                                                       "w_NaOH": (32, "percent")})
+    assert r.value == pytest.approx(-1.229, abs=1e-9)
+    assert r.extras["Brine and caustic activities"].startswith("Not used")
+    with pytest.raises(CalcError, match="both"):
+        solve("redox_cell", "E", CHLOR | {"T": (25, "degC"), "c_NaCl": (200, "g/L")})
+    with pytest.raises(CalcError, match="0–100 °C"):
+        solve("redox_cell", "E", CHLOR_ALL | {"T": (120, "degC")})
