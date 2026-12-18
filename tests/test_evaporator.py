@@ -191,3 +191,77 @@ def test_api_lists_solvable_and_legend(client):
         "output_unit": "lb/h"})
     assert r.status_code == 200, r.text
     assert r.json()["unit"] == "lb/h"
+
+
+# --- Brine-heated stage between effect 3 and effect 2 ------------------------------------------
+
+BRINE = {"m_brine": (70, "t/h"), "T_brine_in": (190, "degF"), "T_brine_out": (180, "degF"),
+         "cp_brine": (3.45, "kJ/(kg*K)"), "U_brine": (250, U_US)}
+
+
+def brine_design(feed="backward", P=None):
+    from chemecalc.formulas.evaporator import Brine
+    b = Brine(flow=70000 / 3600, T_in=f_to_c(190), T_out=f_to_c(180), cp=3450.0, U=1420.0, P=P)
+    P_s, P_n, T_F = 164.696 * PSI, 2 * PSI, f_to_c(185)
+    W = 100 * 907.18474 / 86400
+    return design(W, 0.32, 0.5, P_s, P_n, T_F, 3, feed, [1987.0] * 3, b), P_s, T_F, W
+
+
+def test_brine_stage_sits_between_effect_3_and_2():
+    d, *_ = brine_design()
+    b = d.brine
+    assert (b.after, b.before) == (3, 2)
+    assert d.effects[2].x < b.x < d.effects[1].x  # liquor gets stronger: effect 3 -> brine stage -> effect 2
+    assert b.L == pytest.approx(d.effects[2].L - b.V)
+    assert b.Q == pytest.approx(70000 / 3600 * 3450 * 10 / 1.8)
+    assert b.P == pytest.approx(2 * PSI)  # shares the last effect's condenser by default
+    assert b.T < f_to_c(180) and b.bpe > 15
+    assert b.area == pytest.approx(b.Q / (1420 * b.lmtd))
+    low, *_ = brine_design(P=1.5 * PSI)  # its own, lower pressure: boils colder, bigger LMTD
+    assert low.brine.P == pytest.approx(1.5 * PSI) and low.brine.T < b.T and low.brine.area < b.area
+
+
+def test_brine_stage_balances_close():
+    d, P_s, T_F, W = brine_design()
+    b = d.brine
+    assert d.evaporated == pytest.approx(d.F - d.product, rel=1e-12)
+    lam = (CP.PropsSI("H", "P", P_s, "Q", 1, "Water") - CP.PropsSI("H", "P", P_s, "Q", 0, "Water")) / 1000
+    h_in = d.S * lam + b.Q / 1000 + d.F * naoh.enthalpy(0.32, T_F, h_water(T_F))
+    last = d.effects[0]
+    h_out = d.product * naoh.enthalpy(0.5, last.T, h_water(last.T)) + d.condenser / 1000
+    for e in d.effects:
+        h_out += e.V * CP.PropsSI("H", "P", e.P, "Q", 0, "Water") / 1000
+    h_out += b.V * CP.PropsSI("H", "P", b.P, "Q", 0, "Water") / 1000
+    assert h_in == pytest.approx(h_out, rel=1e-6)
+    # the stage's own balance: brine heat + liquor in = liquor out + its superheated vapour
+    e3 = d.effects[2]
+    h_v = CP.PropsSI("H", "T", b.T + 273.15, "P", b.P, "Water") / 1000
+    lhs = b.Q / 1000 + e3.L * naoh.enthalpy(e3.x, e3.T, h_water(e3.T))
+    rhs = b.L * naoh.enthalpy(b.x, b.T, h_water(b.T)) + b.V * h_v
+    assert lhs == pytest.approx(rhs, rel=1e-6)
+
+
+def test_brine_stage_saves_steam_and_reports_it():
+    r = solve("naoh_evaporator", "S", PLANT | BRINE, "kg/h")
+    r0 = solve("naoh_evaporator", "S", PLANT, "kg/h")
+    assert r.value < r0.value
+    assert r.extras["Liquor path"] == "effect 3 → brine-heated stage → effect 2 → effect 1 → product"
+    assert "Brine-heated stage (between effect 3 and effect 2)" in r.extras
+    assert r.extras["Steam saved by the brine stage"].endswith(f"of {r0.value:.4g} kg/h without it")
+    assert "Condenser duty (last effect's vapour + brine stage's)" in r.extras
+
+
+def test_brine_stage_solves_throughput_and_concentration():
+    s = solve("naoh_evaporator", "S", PLANT | BRINE, "kg/h").value
+    for key, unit, want in (("W", "short_ton/day", 100), ("xP", "percent", 50)):
+        inputs = {k: v for k, v in (PLANT | BRINE | {"S": (s, "kg/h")}).items() if k != key}
+        assert solve("naoh_evaporator", key, inputs, unit).value == pytest.approx(want, rel=1e-5), key
+
+
+def test_brine_stage_errors():
+    with pytest.raises(CalcError, match="can't heat it"):  # brine leaves colder than the caustic boils
+        solve("naoh_evaporator", "S", PLANT | BRINE | {"T_brine_out": (160, "degF")})
+    with pytest.raises(CalcError, match="colder than it enters"):
+        solve("naoh_evaporator", "S", PLANT | BRINE | {"T_brine_out": (200, "degF")})
+    with pytest.raises(CalcError, match="brine"):  # far too much brine heat for 1 ton/day
+        solve("naoh_evaporator", "S", PLANT | BRINE | {"W": (1, "short_ton/day")})
