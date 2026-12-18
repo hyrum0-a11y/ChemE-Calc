@@ -21,6 +21,8 @@ as an app (PWA), so a single codebase serves web and mobile.
   (BPE), concentration, evaporation, duty, ΔT and area. Liquor enthalpy includes the heat of
   dilution and boiling points follow the Dühring lines (Olsson et al. 1997 NaOH–water
   correlations); steam from IAPWS-95. Solve for steam, throughput or either concentration.
+  Optional brine-heated stage between effect 3 and effect 2 (hot depleted brine as the heat
+  source): its duty, boiling point, evaporation, area and the steam it saves.
 - **Propulsion**: rocket thrust F = ṁ·vₑ + (Pₑ − Pₐ)·Aₑ (solve for any variable; shows
   kgf/lbf, Isp, pressure thrust, sea-level vs vacuum, nozzle expansion), and rocket
   acceleration in g (a = N·ṁ·c/m) with real-engine presets (Merlin 1D, F-1, RD-180, Raptor 2,

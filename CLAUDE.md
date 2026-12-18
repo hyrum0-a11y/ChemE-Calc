@@ -52,7 +52,8 @@ and solve for any variable.
   - `solver.py`: `solve(calc_id, solve_for, inputs, output_unit)`; raises `CalcError` on bad input.
   - `naoh.py`: NaOH–water vapour pressure / boiling point / enthalpy (Olsson et al. 1997), pinned
     to the steam tables at the pure-water end. Used by `formulas/evaporator.py` (multiple-effect
-    caustic evaporator: iterative equal-area design, `design()` returns per-effect results).
+    caustic evaporator: iterative equal-area design, `design()` returns per-effect results;
+    optional `Brine` stage heated by depleted brine after the first effect on the liquor path).
   - `gas.py`: real-gas Z (CoolProp) and water saturation for standard/actual gas volumes.
   - `errors.py`: `CalcError` (re-exported by `solver`), kept apart to avoid import cycles.
   - `units.py`: the single shared pint `ureg`; add engineering unit aliases here (e.g. `s_Isp`,
