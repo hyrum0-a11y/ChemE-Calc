@@ -54,7 +54,8 @@ and solve for any variable.
   - `solver.py`: `solve(calc_id, solve_for, inputs, output_unit)`; raises `CalcError` on bad input.
   - `naoh.py`: NaOH–water vapour pressure / boiling point / enthalpy (Olsson et al. 1997), pinned
     to the steam tables at the pure-water end. Used by `formulas/evaporator.py` (multiple-effect
-    caustic evaporator: iterative equal-area design, `design()` returns per-effect results).
+    caustic evaporator: iterative equal-area design, `design()` returns per-effect results;
+    optional `Brine` stage heated by depleted brine after the first effect on the liquor path).
   - `brine.py`: chlor-alkali electrolyte activities for `formulas/redox.py`: NaCl γ± and a_w (Pitzer,
     PHREEQC pitzer.dat parameters), NaOH γ± (Hamer & Wu 25 °C table, T-corrected by Pitzer ≤ 6 m and
     Gibbs–Helmholtz with `naoh.py` enthalpies above).
