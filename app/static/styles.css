@@ -218,3 +218,24 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
   .fill { grid-template-columns: 2fr 1fr 1fr 1fr auto; max-width: 860px; }
   .fill select { grid-column: auto; }
 }
+
+/* --- Input helpers: Look up / Typical values / From flow rate --------------------------- */
+.help-btns { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; }
+.card button.help-btn { min-height: 26px; padding: 1px 9px; font-size: .78rem; border-radius: 99px; color: var(--ok);
+  border-color: color-mix(in srgb, var(--brand) 40%, var(--border)); background: transparent; }
+.card button.help-btn[aria-expanded="true"] { background: var(--brand); color: #fff; border-color: var(--brand); }
+.helper { margin-top: 8px; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--brand) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand) 25%, var(--border)); display: grid; gap: 8px; }
+.helper > select, .helper .row { margin-top: 0; }
+.helper p { margin: 0; }
+.helper .view-switch { margin-bottom: 0; }
+.lookup-out { display: grid; gap: 4px; }
+.lookup-main { font-weight: 700; color: var(--ok); font-size: 1.05rem; }
+.choices { display: grid; gap: 6px; }
+.card .choices button { display: flex; justify-content: space-between; gap: 12px; text-align: left; min-height: 40px; font-size: .9rem; }
+.choices b { color: var(--ok); white-space: nowrap; }
+.comp-label { margin-top: 12px; }
+.status.small { font-size: .82rem; margin-top: 0; }
+@media (min-width: 960px) {
+  .vars { align-items: start; }
+}

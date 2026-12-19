@@ -1,5 +1,5 @@
 // App-shell cache. Bump VERSION whenever static files change.
-const VERSION = "cheme-calc-v18";
+const VERSION = "cheme-calc-v19";
 const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/manifest.webmanifest",
   "/icons/icon-192.png", "/icons/icon-512.png"];
 

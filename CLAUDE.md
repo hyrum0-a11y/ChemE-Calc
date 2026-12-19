@@ -71,9 +71,16 @@ and solve for any variable.
     water = IAPWS-95). Modes `tp`, `sat_t`, `sat_p`. Missing models return `None`, not an
     error. CoolProp is imported lazily and calls are serialised with a lock. It adds
     ~65 MB RAM, hence `mem_limit: 300m`.
+  - `solutions.py`: aqueous solutions (NaOH, NaCl, KOH, HCl, H2SO4, …): Laliberté density/viscosity/cp
+    parameter tables (warn outside the fitted range, blank when far outside), NaOH cp + boiling from
+    `naoh.py`, NaCl boiling from `brine.py`, thermal conductivity as an ion-contribution estimate.
+    Same result shape as `properties.lookup` (plus `composition`). `POST /api/solution`.
+  - `flow.py`: velocity from Q or ṁ (+ρ) and D. `POST /api/velocity`.
   - A `Variable` with `property="density"` (a key in `properties.PROPS`) is a target of
-    the Properties tab's "Send ticked values to" picker, and gets a "Load from a fluid"
-    box in its calculator (except `temperature`/`pressure`, which are the state itself).
+    the Properties tab's "Send ticked values to" picker, and gets a "Look up" button in its
+    calculator (pure fluid or solution; except `temperature`/`pressure`, the state itself).
+    `Variable.flow=("D", "rho")` adds "From flow rate" to a velocity; `Variable.choices`
+    (label, value, unit) adds "Typical values" (e.g. pipe roughness).
 - `app/main.py`: FastAPI JSON API + serves `app/static/` (the PWA) at `/`.
 - `app/db.py`: engine from `DATABASE_URL` (default `sqlite:///cheme.db`; the image sets
   `sqlite:////data/cheme.db`). `migrate()` runs Alembic to head at startup.

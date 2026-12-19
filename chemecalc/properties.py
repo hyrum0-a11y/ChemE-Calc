@@ -119,8 +119,9 @@ DEFINITIONS: dict[str, str] = {
 ASSUMPTIONS: tuple[str, ...] = (
     "Pure fluids only, from CoolProp's Helmholtz-energy equations of state (HEOS). Water uses IAPWS-95 with the "
     "IAPWS viscosity and conductivity formulations.",
-    "Mixtures and solutions are not covered: brine (NaCl solution), caustic (NaOH solution), acids, and wet or "
-    "chlorine-laden gases need separate data. Air is treated as a pseudo-pure fluid (dry air).",
+    "Pure fluids here; solutions in water (caustic, brine, acids, salts) use the separate models listed under "
+    "\"Solutions in water\". Gas mixtures (wet or chlorine-laden gases) are not covered. Air is treated as a "
+    "pseudo-pure fluid (dry air).",
     "Liquid, vapour and supercritical states only. Solids (such as ice) are rejected.",
     "\"Temperature + pressure\" gives a single-phase state. Exactly on the saturation line, choose a saturated "
     "state instead to pick liquid or vapour.",
