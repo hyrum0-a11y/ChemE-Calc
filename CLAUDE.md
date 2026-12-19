@@ -55,7 +55,12 @@ and solve for any variable.
     `solvable` limits the "Solve for" list (None = every variable), e.g. the evaporator.
     A preset may also fill quantity conditions (e.g. gas moles ν in `redox.py`); `Condition(positive=False)`
     allows zero or negative values.
+  - Everyday calculators: `formulas/gases.py`, `pumps.py`, `mixing.py` (incl. pH in `basics.py`), `vapor.py`,
+    `tanks.py`, `basics.py`; shared unit lists, `P_ATM` condition and number formatting in `formulas/common.py`.
+    Money is a pint unit (`USD`, `cent`; `$/kWh × kW = $/h`).
   - `solver.py`: `solve(calc_id, solve_for, inputs, output_unit)`; raises `CalcError` on bad input.
+    Gauge units (psig, barg, kPag) work on any pressure variable and as output unit, using the
+    `P_atm` condition if the formula has one, else 1 atm.
   - `table.py`: `solve_table(calc_id, solve_for, rows, units=, common=, output_unit=)`: many cases;
     a bad row gets `{"error"}` instead of raising. Backs `POST /api/calculators/{id}/table` and Python use.
   - `naoh.py`: NaOH–water vapour pressure / boiling point / enthalpy (Olsson et al. 1997), pinned

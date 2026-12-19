@@ -23,7 +23,8 @@ const TON_LABELS = { "t": "t (metric)", "t/day": "t/day (metric)", "kWh/t": "kWh
 const unitLabel = (u) => TON_LABELS[u] || (u === "dimensionless" ? "—" : u === "percent" ? "%" : u === "g_0" ? "g (g₀)"
   : u === "s_Isp" ? "s (Isp)"
   : u === "ton_of_refrigeration" ? "TR (ton refrig.)" : u === "um" ? "µm"
-  : u.replace(/delta_deg([CFR])/, "Δ°$1").replace(/deg([CFR])/, "°$1").replaceAll("**3", "³").replaceAll("**2", "²").replaceAll("*", "·").replace("lb_mol", "lbmol"));
+  : u.replace(/delta_deg([CFR])/, "Δ°$1").replace(/deg([CFR])/, "°$1").replaceAll("**3", "³").replaceAll("**2", "²").replaceAll("*", "·").replace("lb_mol", "lbmol")
+    .replace("USD", "$").replace(/^cent/, "¢").replace(/\bhr\b/, "h").replace("short_ton", "short ton"));
 
 function fmt(x) {
   if (!isFinite(x)) return String(x);
@@ -114,8 +115,10 @@ function select(id, preset) {
 
 // Labels for compound units the generic rule renders poorly (heat-transfer coefficients, tons).
 const UNIT_LABELS = { "Btu/(hour*ft**2*delta_degF)": "Btu/(h·ft²·°F)", "W/(m**2*K)": "W/(m²·K)",
-  "gal/min": "gpm (US)", "ft**3/min": "ft³/min (cfm)", "bbl/day": "bbl/day (oil)", "lb/h": "lb/h",
-  "kW/(m**2*K)": "kW/(m²·K)" };
+  "gal/min": "gpm (US)", "ft**3/min": "ft³/min (cfm)", "oil_barrel/day": "bbl/day (oil, 42 gal)", "oil_barrel": "bbl (oil, 42 gal)", "lb/h": "lb/h",
+  "kW/(m**2*K)": "kW/(m²·K)", "Btu/(hr*ft*delta_degF)": "Btu/(h·ft·°F)", "Btu*in/(hr*ft**2*delta_degF)": "Btu·in/(h·ft²·°F)",
+  "imperial_gallon": "gal (imperial)", "gal": "gal (US)", "USD/klb": "$/klb (1,000 lb)", "USD/t": "$/t (metric)",
+  "inH2O": "inH₂O", "lb/lb_mol": "lb/lbmol", "hr": "h" };
 const unitText = (u) => UNIT_LABELS[u] || unitLabel(u);
 
 function render() {
@@ -594,7 +597,7 @@ function toggleHelper(c, v, type) {
 // --- Velocity or flow rate ----------------------------------------------------------
 // A velocity with `flow` (e.g. Reynolds v) can be entered as a volume or mass flow instead. The
 // choice is remembered on this device for every such input.
-const FLOW_UNITS = { vol: ["m**3/h", "L/min", "L/s", "gal/min", "ft**3/min", "bbl/day", "m**3/s"],
+const FLOW_UNITS = { vol: ["m**3/h", "L/min", "L/s", "gal/min", "ft**3/min", "oil_barrel/day", "m**3/s"],
   mass: ["kg/h", "kg/s", "t/day", "lb/h", "short_ton/day"] };
 let flowPref = localStorage.getItem("cheme-flow-mode") || "v";
 const flowMode = (v) => (v.flow ? flowPref : "v");

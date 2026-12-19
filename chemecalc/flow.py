@@ -9,7 +9,7 @@ import pint
 from chemecalc.errors import CalcError
 from chemecalc.units import Q_, ureg
 
-VOLUME_FLOW_UNITS = ("m**3/h", "L/min", "L/s", "gal/min", "ft**3/min", "bbl/day", "m**3/s")
+VOLUME_FLOW_UNITS = ("m**3/h", "L/min", "L/s", "gal/min", "ft**3/min", "oil_barrel/day", "m**3/s")
 MASS_FLOW_UNITS = ("kg/h", "kg/s", "t/day", "lb/h", "short_ton/day")
 FLOW_UNITS = VOLUME_FLOW_UNITS + MASS_FLOW_UNITS
 

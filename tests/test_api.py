@@ -46,13 +46,14 @@ def test_pwa_files_served():
 
 def test_every_suggested_unit_is_valid():
     from chemecalc import CALCULATORS
+    from chemecalc.solver import GAUGE
     from chemecalc.units import ureg
 
     for calc in CALCULATORS.values():
         for v in calc.variables:
             assert v.default_unit in v.units
             for u in v.units:
-                assert ureg(u).dimensionality == ureg(v.dimension).dimensionality, (calc.id, v.key, u)
+                assert ureg(GAUGE.get(u, u)).dimensionality == ureg(v.dimension).dimensionality, (calc.id, v.key, u)
 
 
 def test_every_calculator_documents_its_variables():

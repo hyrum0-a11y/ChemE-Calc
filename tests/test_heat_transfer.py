@@ -265,7 +265,7 @@ def test_heat_transfer_section_in_api():
 
     calcs = {c["id"]: c for c in TestClient(app).get("/api/calculators").json()}
     ht = [c for c in calcs.values() if c["category"] == "Heat transfer"]
-    assert len(ht) == 7
+    assert len(ht) == 9  # incl. wall conduction and pipe insulation
     assert calcs["hx_lmtd"]["conditions_label"] == "Exchanger"
     assert [v["property"] for v in calcs["hx_film_tube"]["variables"] if v["property"]] == [
         "density", "viscosity", "cp", "conductivity"]
