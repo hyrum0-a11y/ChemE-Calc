@@ -62,8 +62,9 @@ as an app (PWA), so a single codebase serves web and mobile.
   and its elevation. Laliberté's models; Olsson et al. for NaOH heat capacity and boiling.
 - **Input helpers** in the calculators: "Look up" beside every fluid-property input (ρ, μ, cp,
   k) fills it from a pure fluid or a solution at your T and P, and can fill the others at the
-  same time; "Typical values" for pipe roughness; "From flow rate" turns a volumetric or mass
-  flow and the pipe diameter into the velocity.
+  same time; "Typical values" for pipe roughness; velocities (Reynolds, pressure drop, tube-side h)
+  can be entered as a volume or mass flow instead (Velocity / Volume flow / Mass flow switch),
+  turned into v with the pipe diameter (and ρ).
 - **Table** (spreadsheet): pick a calculator and what to solve for, then a row per case.
   Type or paste columns straight from Excel or Google Sheets, fill a column with an evenly
   spaced series (e.g. current 100 → 200 kA in 11 steps), or load your saved runs. Each

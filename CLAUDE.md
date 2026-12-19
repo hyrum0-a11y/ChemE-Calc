@@ -79,7 +79,8 @@ and solve for any variable.
   - A `Variable` with `property="density"` (a key in `properties.PROPS`) is a target of
     the Properties tab's "Send ticked values to" picker, and gets a "Look up" button in its
     calculator (pure fluid or solution; except `temperature`/`pressure`, the state itself).
-    `Variable.flow=("D", "rho")` adds "From flow rate" to a velocity; `Variable.choices`
+    `Variable.flow=("D", "rho")` gives a velocity a Velocity / Volume flow / Mass flow switch
+    (remembered per device; the flow is turned into v before each solve, `POST /api/velocity` and `/api/flow`); `Variable.choices`
     (label, value, unit) adds "Typical values" (e.g. pipe roughness).
 - `app/main.py`: FastAPI JSON API + serves `app/static/` (the PWA) at `/`.
 - `app/db.py`: engine from `DATABASE_URL` (default `sqlite:///cheme.db`; the image sets

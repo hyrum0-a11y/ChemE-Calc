@@ -105,3 +105,14 @@ def test_calculators_expose_helpers(client):
     assert any(ch["value"] == 0.045 and ch["unit"] == "mm" for ch in eps["choices"])
     cph = next(x for x in calcs["hx_entu"]["variables"] if x["key"] == "cph")
     assert cph["property"] == "cp"
+
+
+def test_flow_from_velocity(client):
+    from chemecalc.flow import flow_rate
+    assert flow_rate((1.41471, "m/s"), (50, "mm"), "m**3/h") == pytest.approx(10, rel=1e-4)
+    assert flow_rate((0.68663, "m/s"), (2, "in"), "kg/h", (998, "kg/m**3")) == pytest.approx(5000, rel=1e-4)
+    with pytest.raises(CalcError):
+        flow_rate((1, "m/s"), (2, "in"), "kg/h")
+    r = client.post("/api/flow", json={"v": {"value": 1.41471, "unit": "m/s"}, "D": {"value": 50, "unit": "mm"},
+                                       "unit": "m**3/h"})
+    assert r.json()["value"] == pytest.approx(10, rel=1e-4)
