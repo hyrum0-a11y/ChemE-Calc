@@ -48,3 +48,20 @@ def velocity(flow: tuple[float, str], D: tuple[float, str], rho: tuple[float, st
         return float(v.to(unit).magnitude)
     except pint.errors.DimensionalityError as e:
         raise CalcError(f"'{unit}' is not a velocity unit") from e
+
+
+def flow_rate(v: tuple[float, str], D: tuple[float, str], unit: str, rho: tuple[float, str] | None = None) -> float:
+    """Volumetric or mass flow (in `unit`) for a mean velocity v in a round pipe of inside diameter D."""
+    vq, d = _q("Velocity", *v), _q("Diameter", *D)
+    if d.dimensionality != ureg.m.dimensionality or vq.dimensionality != (ureg.m / ureg.s).dimensionality:
+        raise CalcError("Need a velocity and a diameter")
+    q = vq * math.pi * d ** 2 / 4
+    target = _q("Flow unit", 1, unit)
+    if target.dimensionality == (ureg.kg / ureg.s).dimensionality:
+        if rho is None:
+            raise CalcError("A mass flow needs the density: enter ρ first")
+        q = q * _q("Density", *rho)
+    try:
+        return float(q.to(unit).magnitude)
+    except pint.errors.DimensionalityError as e:
+        raise CalcError(f"'{unit}' is not a volumetric or mass flow unit") from e

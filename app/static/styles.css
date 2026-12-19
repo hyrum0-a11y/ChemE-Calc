@@ -243,3 +243,10 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
   background: var(--brand); color: #fff; padding: 10px 14px; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.25);
   display: flex; gap: 10px; align-items: center; font-size: .95rem; z-index: 10; max-width: calc(100% - 24px); }
 .update-bar button { background: #fff; color: var(--brand); border: 0; border-radius: 8px; padding: 6px 12px; font-weight: 600; cursor: pointer; }
+
+/* Velocity inputs: Velocity / Volume flow / Mass flow */
+.row .flow-switch { grid-column: 1 / -1; grid-template-columns: repeat(3, 1fr); margin: 0; }
+.card .row .flow-switch button { min-height: 34px; font-size: .82rem; padding: 4px 6px; }
+.row.derived { margin-top: 6px; }
+.row.derived input { color: var(--ok); }
+.flow-note { font-size: .82rem; }

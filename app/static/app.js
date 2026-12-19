@@ -136,15 +136,33 @@ function render() {
       id: `in-${v.key}`, type: target ? "text" : "number", inputmode: "decimal", step: "any",
       readonly: target, placeholder: target ? "result" : "enter value", "aria-label": v.name,
       value: target ? "" : saved.value ?? "",
-      oninput: (e) => { (state.values[v.key] ||= {}).value = e.target.value; markEdited(v.key); compute(); flowFollow(c, v.key); },
+      oninput: (e) => { (state.values[v.key] ||= {}).value = e.target.value; markEdited(v.key); compute(); },
     });
     const unit = el("select", {
       id: `unit-${v.key}`, "aria-label": `${v.name} unit`,
-      onchange: (e) => { (state.values[v.key] ||= {}).unit = e.target.value; markEdited(v.key); compute(); flowFollow(c, v.key, true); },
+      onchange: (e) => { (state.values[v.key] ||= {}).unit = e.target.value; markEdited(v.key); compute(); },
     }, ...v.units.map((u) => el("option", { value: u, selected: u === (saved.unit || v.default_unit) }, unitText(u))));
-    return el("div", { class: "var", id: `var-${v.key}` },
-      el("div", { class: "row" + (target ? " target" : "") },
-        el("span", { class: "name" }, `${v.symbol} · ${v.name}${target ? " (solving)" : ""}`, helperButtons(c, v)), input, unit),
+    const name = el("span", { class: "name" }, `${v.symbol} · ${v.name}${target ? " (solving)" : ""}`, helperButtons(c, v));
+    const mode = flowMode(v);
+    if (mode === "v") {
+      return el("div", { class: "var", id: `var-${v.key}` },
+        el("div", { class: "row" + (target ? " target" : "") }, name, flowSwitch(v), input, unit),
+        el("div", { class: "helper-slot", id: `help-${v.key}` }));
+    }
+    // Flow mode: the flow rate is what you type (or the result's flow when solving for v); the
+    // velocity the formula uses sits below it, worked out from D (and ρ for a mass flow).
+    const fi = flowInputs(v, mode, target);
+    const dSym = c.variables.find((x) => x.key === v.flow.D)?.symbol || "D";
+    input.readOnly = true;
+    input.placeholder = target ? "result" : "from the flow";
+    input.type = "text";
+    const flowRow = el("div", { class: "row" + (target ? " target" : "") },
+      el("span", { class: "name" }, `${mode === "mass" ? "ṁ · Mass flow" : "Q · Volume flow"}${target ? " (from the result)" : ""}`,
+        el("span", { class: "muted" }, ` → ${v.symbol}`)), flowSwitch(v), ...fi);
+    const velRow = el("div", { class: "row derived" },
+      el("span", { class: "name" }, `${v.symbol} · ${v.name} = ${mode === "mass" ? "ṁ/(ρ·π" : "Q/(π"}${dSym}²/4)`,
+        el("span", { class: "flow-note error", id: `fnote-${v.key}` })), input, unit);
+    return el("div", { class: "var", id: `var-${v.key}` }, target ? velRow : flowRow, target ? flowRow : velRow,
       el("div", { class: "helper-slot", id: `help-${v.key}` }));
   });
 
@@ -179,6 +197,8 @@ function compute() {
 async function doCompute() {
   if (!$("#solve-for")) return; // user moved to another tab before the debounce fired
   const c = state.current;
+  await flowsToVelocity(c);
+  if (!$("#solve-for") || state.current !== c) return;
   const status = $("#status");
   const out = $(`#in-${state.solveFor}`);
   const inputs = {};
@@ -201,6 +221,7 @@ async function doCompute() {
     const data = await res.json();
     if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Invalid input");
     out.value = fmt(data.value);
+    velocityToFlow(c, data.value);
     const v = c.variables.find((x) => x.key === state.solveFor);
     $("#result-line").textContent = `${v.symbol} = ${fmt(data.value)} ${unitText($(`#unit-${state.solveFor}`).value)}`;
     setResult({ inputs, output_unit: data.unit });
@@ -529,8 +550,7 @@ function helperButtons(c, v) {
     onclick: () => toggleHelper(c, v, type) }, label);
   return el("span", { class: "help-btns" },
     v.property && !STATE_PROPS.has(v.property) ? btn("lookup", "Look up") : "",
-    v.choices?.length ? btn("choices", "Typical values") : "",
-    v.flow ? btn("flow", "From flow rate") : "");
+    v.choices?.length ? btn("choices", "Typical values") : "");
 }
 
 function toggleHelper(c, v, type) {
@@ -542,16 +562,78 @@ function toggleHelper(c, v, type) {
   $(`#var-${v.key} .help-btn[data-type="${type}"]`)?.setAttribute("aria-expanded", "true");
   const slot = $(`#help-${v.key}`);
   if (type === "choices") slot.replaceChildren(choicesPanel(v));
-  else if (type === "flow") slot.replaceChildren(flowPanel(c, v));
   else lookupPanel(c, v).then((p) => slot.replaceChildren(p));
 }
 
-// The "From flow rate" panel recomputes the velocity when D, ρ or the velocity's unit changes.
-function flowFollow(c, key, unitChange = false) {
-  const h = state.helper;
-  if (h?.type !== "flow" || !state.flowPanel?.isConnected) return;
-  const v = c.variables.find((x) => x.key === h.key);
-  if (key === v.flow.D || key === v.flow.rho || (unitChange && key === v.key)) state.flowPanel.run();
+// --- Velocity or flow rate ----------------------------------------------------------
+// A velocity with `flow` (e.g. Reynolds v) can be entered as a volume or mass flow instead. The
+// choice is remembered on this device for every such input.
+const FLOW_UNITS = { vol: ["m**3/h", "L/min", "L/s", "gal/min", "ft**3/min", "bbl/day", "m**3/s"],
+  mass: ["kg/h", "kg/s", "t/day", "lb/h", "short_ton/day"] };
+let flowPref = localStorage.getItem("cheme-flow-mode") || "v";
+const flowMode = (v) => (v.flow ? flowPref : "v");
+state.flowIn = {};
+
+function flowSwitch(v) {
+  if (!v.flow) return "";
+  const btn = (m, label) => el("button", { type: "button", role: "tab", "aria-selected": String(flowPref === m),
+    onclick: () => { if (flowPref === m) return; flowPref = m; try { localStorage.setItem("cheme-flow-mode", m); } catch { /* private mode */ }
+      render(); } }, label);
+  return el("div", { class: "view-switch flow-switch", role: "tablist", "aria-label": `Enter ${v.symbol} as` },
+    btn("v", "Velocity"), btn("vol", "Volume flow"), btn("mass", "Mass flow"));
+}
+
+function flowInputs(v, mode, target) {
+  const st = state.flowIn[`${v.key}:${mode}`] ||= { value: "", unit: FLOW_UNITS[mode][0] };
+  return [
+    el("input", { id: `flow-${v.key}`, type: target ? "text" : "number", inputmode: "decimal", step: "any", readonly: target,
+      placeholder: target ? "result" : "enter flow", "aria-label": mode === "mass" ? "Mass flow" : "Volume flow",
+      value: target ? "" : st.value, oninput: (e) => { st.value = e.target.value; compute(); } }),
+    el("select", { id: `funit-${v.key}`, "aria-label": "Flow unit", onchange: (e) => { st.unit = e.target.value; compute(); } },
+      ...FLOW_UNITS[mode].map((u) => el("option", { value: u, selected: u === st.unit }, unitText(u))))];
+}
+
+const domQty = (key) => ({ value: Number($(`#in-${key}`)?.value), unit: $(`#unit-${key}`)?.value });
+
+// Before solving: turn each entered flow into the velocity input. False if a velocity is missing.
+async function flowsToVelocity(c) {
+  for (const v of c.variables) {
+    const mode = flowMode(v);
+    if (mode === "v" || v.key === state.solveFor || !$(`#flow-${v.key}`)) continue;
+    const note = $(`#fnote-${v.key}`);
+    note.textContent = "";
+    const raw = $(`#flow-${v.key}`).value;
+    const need = [v.flow.D, ...(mode === "mass" ? [v.flow.rho] : [])];
+    const solving = need.find((k) => k === state.solveFor);
+    const missing = need.find((k) => !$(`#in-${k}`)?.value);
+    let ok = raw !== "" && !solving && !missing;
+    if (raw !== "" && (solving || missing)) {
+      const sym = c.variables.find((x) => x.key === (solving || missing)).symbol;
+      note.textContent = solving ? ` Can't solve for ${sym} from a flow rate here: switch to Velocity.` : ` Enter ${sym} too.`;
+    }
+    if (ok) {
+      try {
+        const r = await api("/api/velocity", { method: "POST", body: { flow: { value: Number(raw), unit: $(`#funit-${v.key}`).value },
+          D: domQty(v.flow.D), rho: mode === "mass" ? domQty(v.flow.rho) : null, unit: $(`#unit-${v.key}`).value } });
+        const val = String(Number(r.value.toPrecision(6)));
+        $(`#in-${v.key}`).value = val;
+        (state.values[v.key] ||= {}).value = val;
+      } catch (err) { note.textContent = " " + err.message; ok = false; }
+    }
+    if (!ok) $(`#in-${v.key}`).value = "";
+  }
+}
+
+// After solving for a velocity shown as a flow: fill in the flow too.
+async function velocityToFlow(c, value) {
+  const v = c.variables.find((x) => x.key === state.solveFor);
+  const mode = flowMode(v);
+  if (mode === "v" || !$(`#flow-${v.key}`)) return;
+  try {
+    const r = await api("/api/flow", { method: "POST", body: { v: { value, unit: $(`#unit-${v.key}`).value },
+      D: domQty(v.flow.D), rho: mode === "mass" ? domQty(v.flow.rho) : null, unit: $(`#funit-${v.key}`).value } });
+    $(`#flow-${v.key}`).value = fmt(r.value);
+  } catch (err) { $(`#flow-${v.key}`).value = ""; $(`#fnote-${v.key}`).textContent = " " + err.message; }
 }
 
 function setInput(v, value, unit) {
@@ -571,43 +653,6 @@ function choicesPanel(v) {
       if (state.current.presets?.some((p) => v.key in p.values)) render();
       else { $(`#help-${v.key}`).replaceChildren(); compute(); }
     } }, el("span", {}, ch.label), el("b", {}, `${fmt(ch.value)} ${unitText(ch.unit)}`)))));
-}
-
-let flowUnits;
-function flowPanel(c, v) {
-  const st = (state.flowIn ||= {})[v.key] ||= { value: "", unit: "m**3/h" };
-  const msg = el("p", { class: "status" });
-  const box = el("div", { class: "helper" });
-  const run = async () => {
-    if (st.value === "") { msg.className = "status"; msg.textContent = ""; return; }
-    const val = (key) => ({ value: Number($(`#in-${key}`)?.value), unit: $(`#unit-${key}`)?.value });
-    const d = $(`#in-${v.flow.D}`)?.value;
-    if (!d || v.flow.D === state.solveFor) { msg.className = "status error"; msg.textContent = `Enter ${c.variables.find((x) => x.key === v.flow.D).symbol} first.`; return; }
-    const rho = $(`#in-${v.flow.rho}`)?.value && v.flow.rho !== state.solveFor ? val(v.flow.rho) : null;
-    try {
-      const r = await api("/api/velocity", { method: "POST", body: { flow: { value: Number(st.value), unit: st.unit },
-        D: val(v.flow.D), rho, unit: $(`#unit-${v.key}`).value } });
-      setInput(v, r.value);
-      msg.className = "status"; msg.textContent = `${v.symbol} = ${fmt(r.value)} ${unitText(r.unit)}. Updates when you change the flow or ${c.variables.find((x) => x.key === v.flow.D).symbol}.`;
-      compute();
-    } catch (err) { msg.className = "status error"; msg.textContent = err.message; }
-  };
-  box.run = run;
-  const draw = () => box.replaceChildren(
-    el("p", { class: "muted" }, `${v.symbol} = flow ÷ (π${c.variables.find((x) => x.key === v.flow.D).symbol}²/4). A mass flow uses ρ.`),
-    el("div", { class: "row" },
-      el("span", { class: "name" }, "Flow rate (volumetric or mass)"),
-      el("input", { type: "number", inputmode: "decimal", step: "any", value: st.value, "aria-label": "Flow rate",
-        oninput: (e) => { st.value = e.target.value; run(); } }),
-      el("select", { "aria-label": "Flow rate unit", onchange: (e) => { st.unit = e.target.value; run(); } },
-        el("optgroup", { label: "Volumetric" }, ...flowUnits.volume.map((u) => el("option", { value: u, selected: u === st.unit }, unitText(u)))),
-        el("optgroup", { label: "Mass (needs ρ)" }, ...flowUnits.mass.map((u) => el("option", { value: u, selected: u === st.unit }, unitText(u)))))),
-    msg);
-  if (flowUnits) draw();
-  else api("/api/flow-units").then((u) => { flowUnits = u; draw(); }).catch((err) => box.replaceChildren(el("p", { class: "status error" }, err.message)));
-  state.flowPanel = box;
-  if (flowUnits) setTimeout(run, 0);
-  return box;
 }
 
 async function lookupPanel(c, v) {

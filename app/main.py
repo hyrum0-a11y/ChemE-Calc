@@ -201,6 +201,23 @@ def velocity_from_flow(req: VelocityRequest) -> dict:
     return {"value": v, "unit": req.unit}
 
 
+class FlowRequest(BaseModel):
+    v: InputValue
+    D: InputValue
+    rho: InputValue | None = None
+    unit: str = "m**3/h"
+
+
+@app.post("/api/flow")
+def flow_from_velocity(req: FlowRequest) -> dict:
+    try:
+        q = flowcalc.flow_rate((req.v.value, req.v.unit), (req.D.value, req.D.unit), req.unit,
+                               (req.rho.value, req.rho.unit) if req.rho else None)
+    except CalcError as e:
+        raise HTTPException(422, str(e)) from None
+    return {"value": q, "unit": req.unit}
+
+
 class SolutionRequest(BaseModel):
     solute: str
     conc: InputValue
