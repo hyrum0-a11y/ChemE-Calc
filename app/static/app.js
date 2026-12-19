@@ -62,11 +62,13 @@ async function init() {
   const tabs = $("#tabs");
   tabs.append(el("button", { role: "tab", "data-id": "calc", onclick: () => select(state.current?.id || state.calcs[0].id) },
     "Calculators"));
+  tabs.append(el("button", { role: "tab", "data-id": "table", onclick: () => showTable() }, "Table"));
   tabs.append(el("button", { role: "tab", "data-id": "properties", onclick: () => showProperties() }, "Properties"));
   tabs.append(el("button", { role: "tab", "data-id": "saved", onclick: () => showSaved() }, "Saved"));
   $("#account-btn").addEventListener("click", () => showAccount());
   const h = location.hash.slice(1);
   if (h === "saved") showSaved();
+  else if (h === "table") showTable();
   else if (h === "properties") showProperties();
   else if (h === "account") showAccount();
   else select(h || state.calcs[0].id);
@@ -548,9 +550,9 @@ function propsInfo() {
 
 // --- Calculator and product pickers ----------------------------------------------
 
-function calcPicker(c) {
+function calcPicker(c, onpick = select) {
   const groups = [...new Set(state.calcs.map((x) => x.category))];
-  return el("select", { class: "calc-picker", "aria-label": "Calculator", onchange: (e) => select(e.target.value) },
+  return el("select", { class: "calc-picker", "aria-label": "Calculator", onchange: (e) => onpick(e.target.value) },
     ...groups.map((g) => el("optgroup", { label: g },
       ...state.calcs.filter((x) => x.category === g).map((x) => el("option", { value: x.id, selected: x.id === c.id }, x.name)))));
 }
@@ -569,6 +571,330 @@ function presetPicker(c) {
     } },
       ...c.presets.map((p) => el("option", { value: p.id, selected: p === current }, p.name)),
       el("option", { value: "", selected: !current }, c.preset_custom || "Custom")));
+}
+
+// --- Table (spreadsheet) --------------------------------------------------------------
+// One calculator, one unknown, a row per case. Columns are its inputs (a unit per column;
+// a cell may also carry its own unit, e.g. "25 psig"), the result, and every calculated
+// extra. Paste from Excel/Sheets, fill a series, load saved runs, download CSV.
+
+const GRID_MAX = 500;
+const gridStore = (id) => `cheme-grid:${id}`;
+const isChoice = (x) => x.kind === "choice";
+
+function gridColumns(c) {
+  return [...c.variables.map((v) => ({ key: v.key, label: v.symbol, name: v.name, units: v.units, variable: true })),
+    ...(c.conditions || []).map((x) => ({ key: x.key, label: x.symbol || x.name, name: x.name, units: x.units,
+      choice: isChoice(x), labels: x.labels, optional: true }))];
+}
+
+function newGrid(c, solveFor) {
+  const vals = { ...conditionDefaults(c), ...(c.presets?.length ? presetValues(c.presets[0]) : {}) };
+  const units = {};
+  const row = {};
+  for (const col of gridColumns(c)) {
+    units[col.key] = col.choice ? "" : (vals[col.key]?.unit || (col.variable ? c.variables.find((v) => v.key === col.key).default_unit : col.units[0]));
+    if (col.choice) row[col.key] = vals[col.key]?.unit || col.units[0];
+    else if (vals[col.key]?.value) row[col.key] = vals[col.key].value;
+  }
+  return { calc: c.id, solveFor: solveFor || (c.solvable?.[0] ?? c.variables[0].key), units, rows: [row], extras: true };
+}
+
+function loadGrid(c) {
+  try {
+    const g = JSON.parse(localStorage.getItem(gridStore(c.id)));
+    if (g && Array.isArray(g.rows) && c.variables.some((v) => v.key === g.solveFor)) {
+      g.units = { ...newGrid(c).units, ...g.units };
+      return g;
+    }
+  } catch { /* fall through */ }
+  return newGrid(c);
+}
+
+function storeGrid() {
+  const g = state.grid;
+  try { localStorage.setItem(gridStore(g.calc), JSON.stringify({ ...g, results: undefined, shownExtras: undefined })); localStorage.setItem("cheme-grid-last", g.calc); }
+  catch { /* storage full or private mode: the table still works this visit */ }
+}
+
+// "25", "1.2e3", "1,000", "25 psig", "300 °C" -> { value, unit }; "" -> null; else { bad }.
+function parseCell(text, unit) {
+  const s = String(text ?? "").trim();
+  if (!s) return null;
+  const m = s.match(/^([-+]?(?:\d[\d,]*\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(.*)$/);
+  if (!m) return { bad: `“${s}” is not a number` };
+  const u = m[2].trim().replace(/^°([CFR])$/, "deg$1").replace(/^%$/, "percent").replaceAll("²", "**2").replaceAll("³", "**3");
+  return { value: Number(m[1].replaceAll(",", "")), unit: u || unit };
+}
+
+// loadSaved: start a fresh table of this calculator's saved runs, solved for `solveFor`.
+async function showTable(id, { loadSaved = false, solveFor } = {}) {
+  setTab("table");
+  const c = state.calcs.find((x) => x.id === (id || state.grid?.calc || localStorage.getItem("cheme-grid-last"))) || state.calcs[0];
+  if (loadSaved) state.grid = newGrid(c, solveFor);
+  else if (state.grid?.calc !== c.id) state.grid = loadGrid(c);
+  renderGrid();
+  if (loadSaved) await gridLoadSaved();
+  gridSolve();
+}
+
+function renderGrid() {
+  const g = state.grid;
+  const c = state.calcs.find((x) => x.id === g.calc);
+  const cols = gridColumns(c);
+  const editable = cols.filter((col) => col.key !== g.solveFor);
+  const focus = document.activeElement?.dataset?.r != null
+    ? { r: document.activeElement.dataset.r, c: document.activeElement.dataset.c, pos: document.activeElement.selectionStart } : null;
+
+  const changed = () => { storeGrid(); gridSolve(); };
+  const extrasKeys = gridExtrasKeys(g);
+  g.shownExtras = extrasKeys.join("\n");
+
+  const head = el("tr", {}, el("th", { class: "rn" }, "#"), ...cols.map((col) => {
+    const solved = col.key === g.solveFor;
+    const unit = col.choice ? "" : el("select", { "aria-label": `${col.name} unit`, onchange: (e) => { g.units[col.key] = e.target.value; renderGrid(); changed(); } },
+      ...col.units.map((u) => el("option", { value: u, selected: u === g.units[col.key] }, unitText(u))));
+    return el("th", { class: solved ? "solved" : col.optional ? "opt" : false, title: col.name },
+      el("b", {}, col.label), el("span", { class: "row-name" }, " " + col.name + (solved ? " (result)" : col.optional ? " (optional)" : "")), unit);
+  }), ...extrasKeys.map((k) => el("th", { class: "calc" }, k === "regime" ? "Regime" : k)));
+
+  const move = (r, ci, dr) => { const n = $(`[data-r="${r + dr}"][data-c="${ci}"]`); if (n) { n.focus(); n.select?.(); } };
+  const body = g.rows.map((row, r) => {
+    const res = g.results?.[r];
+    const cells = cols.map((col) => {
+      if (col.key === g.solveFor) {
+        const text = !res ? "" : res.error ? res.error : fmt(res.value);
+        return el("td", { id: `gr-${r}`, class: res?.error ? "solved err" : "solved", title: res?.error || false }, text);
+      }
+      const ci = editable.indexOf(col);
+      if (col.choice) {
+        return el("td", {}, el("select", { "data-r": r, "data-c": ci, "aria-label": `${col.name}, row ${r + 1}`,
+          onchange: (e) => { row[col.key] = e.target.value; changed(); } },
+        ...col.units.map((u) => el("option", { value: u, selected: u === row[col.key] }, col.labels[u] || u))));
+      }
+      const p = parseCell(row[col.key], g.units[col.key]);
+      return el("td", {}, el("input", { type: "text", inputmode: "decimal", value: row[col.key] ?? "", "data-r": r, "data-c": ci,
+        class: p?.bad ? "bad" : false, "aria-label": `${col.name}, row ${r + 1}`,
+        oninput: (e) => { row[col.key] = e.target.value; e.target.classList.toggle("bad", !!parseCell(e.target.value)?.bad); changed(); },
+        onkeydown: (e) => {
+          if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); if (r === g.rows.length - 1 && e.key === "Enter") gridAddRow(); move(r, ci, 1); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); move(r, ci, -1); }
+        },
+        onpaste: (e) => gridPaste(e, r, ci, editable) }));
+    });
+    return el("tr", { class: res?.error ? "err" : false },
+      el("th", { class: "rn" }, el("span", {}, r + 1),
+        el("div", { class: "acts" },
+          el("button", { type: "button", title: "Open in calculator", "aria-label": `Open row ${r + 1} in the calculator`,
+            onclick: () => gridOpenRow(row) }, "↗"),
+          el("button", { type: "button", class: "danger", title: "Delete row", "aria-label": `Delete row ${r + 1}`,
+            onclick: () => { g.rows.splice(r, 1); if (!g.rows.length) g.rows.push({}); g.results = null; renderGrid(); changed(); } }, "✕"))),
+      ...cells, ...extrasKeys.map((k, j) => el("td", { id: `ge-${r}-${j}`, class: "calc" }, res?.extras?.[k] ?? "")));
+  });
+
+  const solveSelect = el("select", { id: "grid-solve", onchange: (e) => {
+    // Keep the old results as inputs, so switching the unknown back-solves the same cases.
+    g.rows.forEach((row, r) => { const x = g.results?.[r]; if (x && !x.error) row[g.solveFor] = String(Number(x.value.toPrecision(10))); });
+    g.solveFor = e.target.value; g.results = null; renderGrid(); changed();
+  } },
+    ...c.variables.filter((v) => !c.solvable || c.solvable.includes(v.key))
+      .map((v) => el("option", { value: v.key, selected: v.key === g.solveFor }, `${v.symbol} — ${v.name}`)));
+  const presets = c.presets?.length ? el("select", { "aria-label": "Apply preset to every row", onchange: (e) => {
+    const p = c.presets.find((x) => x.id === e.target.value);
+    if (!p) return;
+    for (const row of g.rows) for (const [k, x] of Object.entries(p.values)) if (k !== g.solveFor) row[k] = x.unit === g.units[k] ? String(x.value) : `${x.value} ${x.unit}`;
+    renderGrid(); changed();
+  } }, el("option", { value: "" }, `${c.preset_label || "Preset"}: apply to every row…`), ...c.presets.map((p) => el("option", { value: p.id }, p.name))) : "";
+
+  const msg = el("span", { id: "grid-msg", class: "muted" });
+  $("#calc").replaceChildren(el("div", { class: "card grid-card" },
+    calcPicker(c, (id) => showTable(id)),
+    el("p", { class: "equation" }, c.equation),
+    el("p", { class: "muted" }, "A row per case. Type or paste numbers (from Excel or Sheets too); a cell can carry its own unit, e.g. “25 psig”. Enter moves down."),
+    el("div", { class: "grid-tools" },
+      el("label", { class: "solve", for: "grid-solve" }, "Solve for"), solveSelect, presets),
+    el("div", { class: "table-wrap" }, el("table", { class: "grid" }, el("thead", {}, head), el("tbody", {}, ...body))),
+    el("div", { class: "actions grid-actions" },
+      el("button", { type: "button", onclick: () => { gridAddRow(); renderGrid(); changed(); move(g.rows.length - 2, 0, 1); } }, "+ Row"),
+      el("button", { type: "button", onclick: () => gridFillForm(editable) }, "Fill series…"),
+      state.user ? el("button", { type: "button", onclick: async () => { await gridLoadSaved(); gridSolve(); } }, "Load saved") : "",
+      el("button", { type: "button", class: "primary", onclick: () => gridDownload(c, cols, extrasKeys) }, "Download CSV"),
+      el("button", { type: "button", class: "danger", onclick: () => {
+        if (!confirm("Clear the table?")) return;
+        state.grid = newGrid(c, g.solveFor); renderGrid(); storeGrid(); gridSolve();
+      } }, "Clear"),
+      el("label", { class: "check" }, el("input", { type: "checkbox", checked: g.extras,
+        onchange: (e) => { g.extras = e.target.checked; renderGrid(); storeGrid(); } }), " Show calculated values")),
+    el("div", { id: "grid-fill" }), msg));
+  if (focus) { const n = $(`[data-r="${focus.r}"][data-c="${focus.c}"]`); if (n) { n.focus(); try { n.setSelectionRange(focus.pos, focus.pos); } catch { /* select */ } } }
+}
+
+function gridAddRow() {
+  const g = state.grid;
+  if (g.rows.length >= GRID_MAX) return;
+  g.rows.push({ ...g.rows[g.rows.length - 1] });  // a new row starts as a copy of the last, like filling down
+}
+
+function gridPaste(e, r, ci, editable) {
+  const text = e.clipboardData?.getData("text/plain") ?? "";
+  if (!/[\t\n]/.test(text.trim())) return;  // a single value: let the input take it
+  e.preventDefault();
+  const g = state.grid;
+  const lines = text.replace(/\r/g, "").replace(/\n+$/, "").split("\n").map((l) => l.split("\t"));
+  lines.forEach((cells, i) => {
+    const row = r + i;
+    if (row >= GRID_MAX) return;
+    while (g.rows.length <= row) g.rows.push({ ...g.rows[g.rows.length - 1] });
+    cells.forEach((val, j) => {
+      const col = editable[ci + j];
+      if (!col) return;
+      const v = val.trim();
+      if (col.choice) {
+        const id = col.units.find((u) => u === v || (col.labels[u] || "").toLowerCase() === v.toLowerCase());
+        if (id) g.rows[row][col.key] = id;
+      } else g.rows[row][col.key] = v;
+    });
+  });
+  renderGrid(); storeGrid(); gridSolve();
+}
+
+function gridFillForm(editable) {
+  const g = state.grid;
+  const box = $("#grid-fill");
+  if (box.childElementCount) { box.replaceChildren(); return; }
+  const cols = editable.filter((x) => !x.choice);
+  const col = el("select", { "aria-label": "Column" }, ...cols.map((x) => el("option", { value: x.key }, `${x.label} · ${x.name}`)));
+  const num = (ph, v) => el("input", { type: "number", inputmode: "decimal", step: "any", placeholder: ph, "aria-label": ph, value: v });
+  const from = num("From", ""), to = num("To", ""), n = num("Rows", "11");
+  const err = el("span", { class: "error" });
+  box.replaceChildren(el("div", { class: "fill" },
+    el("p", { class: "muted" }, "Evenly spaced values down one column, starting at row 1. Other columns keep their values (new rows copy the last)."),
+    col, from, to, n,
+    el("button", { type: "button", class: "primary", onclick: () => {
+      const a = Number(from.value), b = Number(to.value), k = Math.round(Number(n.value));
+      if (from.value === "" || to.value === "" || !(k >= 2 && k <= GRID_MAX)) { err.textContent = `Give From, To and 2–${GRID_MAX} rows.`; return; }
+      while (g.rows.length < k) g.rows.push({ ...g.rows[g.rows.length - 1] });
+      g.rows.length = k;
+      for (let i = 0; i < k; i++) g.rows[i][col.value] = String(Number((a + (b - a) * i / (k - 1)).toPrecision(10)));
+      g.results = null;
+      renderGrid(); storeGrid(); gridSolve();
+    } }, "Fill"), err));
+}
+
+async function gridLoadSaved() {
+  const g = state.grid;
+  const msg = $("#grid-msg");
+  let items;
+  try { items = await api(`/api/calculations?calculator=${encodeURIComponent(g.calc)}`); } catch (err) { msg.textContent = err.message; return; }
+  if (!items.length) { msg.textContent = "Nothing saved for this calculator yet."; return; }
+  const rows = items.slice().reverse().map((it) => {  // oldest first, like rows added over time
+    const row = {};
+    const c = state.calcs.find((x) => x.id === g.calc);
+    for (const [k, x] of Object.entries({ ...it.inputs, [it.solve_for]: it.result })) {
+      if ((c.conditions || []).some((y) => y.key === k && isChoice(y))) row[k] = x.unit;
+      else row[k] = x.unit === g.units[k] || !x.unit ? String(x.value) : `${x.value} ${x.unit}`;
+    }
+    return row;
+  });
+  const blank = g.rows.length === 1 && g.results?.[0]?.value == null;  // only the starting row, unsolved
+  g.rows = (blank ? rows : [...g.rows, ...rows]).slice(0, GRID_MAX);
+  g.results = null;
+  renderGrid(); storeGrid();
+  $("#grid-msg").textContent = `Loaded ${rows.length} saved calculation${rows.length === 1 ? "" : "s"}.`;
+}
+
+function gridOpenRow(row) {
+  const g = state.grid;
+  const c = state.calcs.find((x) => x.id === g.calc);
+  const values = { [g.solveFor]: { unit: g.units[g.solveFor] } };
+  for (const col of gridColumns(c)) {
+    if (col.key === g.solveFor) continue;
+    if (col.choice) { values[col.key] = { value: "", unit: row[col.key] }; continue; }
+    const p = parseCell(row[col.key], g.units[col.key]);
+    if (p && !p.bad) values[col.key] = { value: String(p.value), unit: p.unit };
+  }
+  state.view = "calc";
+  select(c.id, { solveFor: g.solveFor, values });
+}
+
+let gridTimer, gridSeq = 0;
+function gridSolve() {
+  clearTimeout(gridTimer);
+  gridTimer = setTimeout(doGridSolve, 250);
+}
+
+async function doGridSolve() {
+  const g = state.grid;
+  if (!g || !$("table.grid")) return;
+  const c = state.calcs.find((x) => x.id === g.calc);
+  const cols = gridColumns(c).filter((col) => col.key !== g.solveFor);
+  const results = g.rows.map(() => null);
+  const send = [], at = [];
+  g.rows.forEach((row, i) => {
+    if (cols.every((col) => col.choice || !String(row[col.key] ?? "").trim())) return;  // empty row
+    const inputs = {};
+    for (const col of cols) {
+      if (col.choice) { inputs[col.key] = { value: 0, unit: row[col.key] || col.units[0] }; continue; }
+      const p = parseCell(row[col.key], g.units[col.key]);
+      if (p?.bad) { results[i] = { error: `${col.label}: ${p.bad}` }; return; }
+      if (!p) { if (!col.optional) { results[i] = { error: `Missing ${col.name.toLowerCase()}` }; return; } continue; }
+      inputs[col.key] = p;
+    }
+    send.push(inputs); at.push(i);
+  });
+  const seq = ++gridSeq;
+  if (send.length) {
+    try {
+      const r = await api(`/api/calculators/${g.calc}/table`, { method: "POST",
+        body: { solve_for: g.solveFor, rows: send, output_unit: g.units[g.solveFor] } });
+      r.results.forEach((x, j) => { results[at[j]] = x; });
+    } catch (err) {
+      if (seq !== gridSeq) return;
+      const m = $("#grid-msg");
+      if (m) { m.className = "error"; m.textContent = err.message; }
+      return;
+    }
+  }
+  if (seq !== gridSeq || state.grid !== g) return;  // a newer edit is already solving
+  g.results = results;
+  const m = $("#grid-msg");
+  if (m?.className === "error") { m.className = "muted"; m.textContent = ""; }
+  // Same columns: update the result cells in place, so the cell being typed in keeps focus
+  // (re-creating inputs can close a phone's keyboard). New extra columns: redraw the table.
+  const keys = gridExtrasKeys(g);
+  if (keys.join("\n") !== g.shownExtras || g.rows.some((_, r) => !$(`#gr-${r}`))) { renderGrid(); return; }
+  results.forEach((res, r) => {
+    const td = $(`#gr-${r}`);
+    td.textContent = !res ? "" : res.error ? res.error : fmt(res.value);
+    td.className = res?.error ? "solved err" : "solved";
+    if (res?.error) td.title = res.error; else td.removeAttribute("title");
+    td.parentElement.classList.toggle("err", !!res?.error);
+    keys.forEach((k, j) => { $(`#ge-${r}-${j}`).textContent = res?.extras?.[k] ?? ""; });
+  });
+}
+
+const gridExtrasKeys = (g) => g.extras ? [...new Set((g.results || []).flatMap((r) => Object.keys(r?.extras || {})))] : [];
+
+const csvCell = (v) => { const s = String(v ?? ""); return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
+
+function gridDownload(c, cols, extrasKeys) {
+  const g = state.grid;
+  const head = ["Row", ...cols.flatMap((col) => col.choice ? [col.name] : [`${col.label} · ${col.name}`, `${col.label} unit`]),
+    ...extrasKeys.map((k) => k === "regime" ? "Regime" : k), "Error"];
+  const lines = [head];
+  g.rows.forEach((row, i) => {
+    const res = g.results?.[i];
+    lines.push([i + 1, ...cols.flatMap((col) => {
+      if (col.choice) return [col.labels[row[col.key]] || row[col.key] || ""];
+      if (col.key === g.solveFor) return res && !res.error ? [Number(res.value.toPrecision(12)), res.unit] : ["", g.units[col.key]];
+      const p = parseCell(row[col.key], g.units[col.key]);
+      return p && !p.bad ? [p.value, p.unit] : [row[col.key] ?? "", ""];
+    }), ...extrasKeys.map((k) => res?.extras?.[k] ?? ""), res?.error || ""]);
+  });
+  const blob = new Blob(["\ufeff" + lines.map((l) => l.map(csvCell).join(",")).join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
+  const a = el("a", { href: URL.createObjectURL(blob), download: `cheme-table-${c.id}-${new Date().toISOString().slice(0, 10)}.csv` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
 // --- Saving ---------------------------------------------------------------------
@@ -625,7 +951,8 @@ async function showSaved() {
       "Nothing saved yet. Run a calculation and tap Save.")));
     return;
   }
-  main.replaceChildren(savedTable(items));
+  main.replaceChildren(el("div", { class: "saved-top" },
+    el("a", { class: "button", href: "/api/calculations.csv", download: "" }, "Download all as CSV")), savedTable(items));
 }
 
 const savedOpen = new Set();  // calculator ids whose saved group is expanded (this visit only)
@@ -648,7 +975,10 @@ function savedTable(items) {
         el("span", { class: "muted" }, `${calc?.category ? calc.category + " · " : ""}${cols.length} saved`)),
       calc ? el("p", { class: "muted saved-eq" }, calc.equation) : "",
       el("div", { class: "table-wrap" }, compareTable(cols, calc)),
-      el("p", { class: "muted saved-legend" }, "Shaded = the value solved for. ● = differs between saves. ✎ rename, ✕ delete."));
+      el("p", { class: "muted saved-legend" }, "Shaded = the value solved for. ● = differs between saves. ✎ rename, ✕ delete."),
+      el("div", { class: "actions saved-export" },
+        calc ? el("button", { type: "button", onclick: () => showTable(id, { loadSaved: true, solveFor: cols[0].solve_for }) }, "Open in Table") : "",
+        el("a", { class: "button", href: `/api/calculations.csv?calculator=${encodeURIComponent(id)}`, download: "" }, "Download CSV")));
   }));
 }
 

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -17,8 +17,10 @@ from app import db as database
 from app.auth import (current_user, end_session, hash_password, optional_user, signup_allowed, start_session,
                       throttle, validate_credentials, verify_password)
 from app.db import get_db
+from app.export import calculations_csv
 from app.models import Calculation, User
-from chemecalc import CALCULATORS, CalcError, solve
+from chemecalc import CALCULATORS, CalcError, solve, solve_table
+from chemecalc.table import MAX_ROWS
 from chemecalc import properties as props
 
 STATIC = Path(__file__).parent / "static"
@@ -102,6 +104,26 @@ def _run(calc_id: str, solve_for: str, inputs: dict[str, InputValue], output_uni
         return solve(calc_id, solve_for, {k: (v.value, v.unit) for k, v in inputs.items()}, output_unit)
     except CalcError as e:
         raise HTTPException(422, str(e)) from None
+
+
+class TableRequest(BaseModel):
+    solve_for: str
+    rows: list[dict[str, InputValue]] = Field(default_factory=list, max_length=MAX_ROWS)
+    output_unit: str | None = None
+
+
+@app.post("/api/calculators/{calc_id}/table")
+def table_endpoint(calc_id: str, req: TableRequest) -> dict:
+    """Solve many cases (the Table tab). A bad row gets {"error"} and the rest still solve."""
+    if calc_id not in CALCULATORS:
+        raise HTTPException(404, f"Unknown calculator '{calc_id}'")
+    try:
+        results = solve_table(calc_id, req.solve_for,
+                              [{k: (v.value, v.unit) for k, v in row.items()} for row in req.rows],
+                              output_unit=req.output_unit)
+    except CalcError as e:
+        raise HTTPException(422, str(e)) from None
+    return {"results": results}
 
 
 # --- Fluid properties ------------------------------------------------------------
@@ -271,6 +293,18 @@ def list_calculations(calculator: str | None = None, user: User = Depends(curren
     if calculator:
         q = q.where(Calculation.calculator == calculator)
     return [_calc_json(c) for c in db.scalars(q.order_by(Calculation.updated_at.desc(), Calculation.id.desc()))]
+
+
+@app.get("/api/calculations.csv")
+def export_calculations(calculator: str | None = None, user: User = Depends(current_user),
+                        db: Session = Depends(get_db)) -> Response:
+    q = select(Calculation).where(Calculation.user_id == user.id)
+    if calculator:
+        q = q.where(Calculation.calculator == calculator)
+    items = db.scalars(q.order_by(Calculation.calculator, Calculation.updated_at.desc(), Calculation.id.desc()))
+    name = f"cheme-calc-{calculator if calculator in CALCULATORS else 'saved'}-{datetime.now(timezone.utc):%Y-%m-%d}.csv"
+    return PlainTextResponse(calculations_csv(items), media_type="text/csv; charset=utf-8",
+                             headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @app.post("/api/calculations", status_code=201)

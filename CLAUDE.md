@@ -20,7 +20,9 @@ and solve for any variable.
    Electrolysis batch 2 (on hold, Rum's call): Tafel, cell-voltage breakdown,
    reversible/thermoneutral voltage, efficiencies, heat generation.
 4. **Spreadsheet + Python**: spreadsheet-style tables and a Python API/package that
-   reuse `chemecalc` formulas directly.
+   reuse `chemecalc` formulas directly. First version: Table tab (row per case, one
+   calculator), CSV export of saved calcs, `chemecalc.solve_table`. Not done: cell formulas
+   that reference other cells or chain calculators, Python cells in the app.
 
 ## Rules of the method
 
@@ -52,6 +54,8 @@ and solve for any variable.
     A preset may also fill quantity conditions (e.g. gas moles ν in `redox.py`); `Condition(positive=False)`
     allows zero or negative values.
   - `solver.py`: `solve(calc_id, solve_for, inputs, output_unit)`; raises `CalcError` on bad input.
+  - `table.py`: `solve_table(calc_id, solve_for, rows, units=, common=, output_unit=)`: many cases;
+    a bad row gets `{"error"}` instead of raising. Backs `POST /api/calculators/{id}/table` and Python use.
   - `naoh.py`: NaOH–water vapour pressure / boiling point / enthalpy (Olsson et al. 1997), pinned
     to the steam tables at the pure-water end. Used by `formulas/evaporator.py` (multiple-effect
     caustic evaporator: iterative equal-area design, `design()` returns per-effect results;
@@ -90,6 +94,12 @@ and solve for any variable.
   that differ), then a "Calculated" section with every `extras` line. Scrolls sideways; row labels stick. Groups start collapsed. A blank save name
   becomes the local date and time. The server refuses (409) a save whose calculator, unknown,
   inputs and result unit match one the user already has; the name doesn't count.
+- Table tab (`showTable` in `app.js`): one calculator, a row per case, unit per column (a cell may
+  carry its own, "25 psig"); paste TSV from Excel, Fill series, Load saved, client-side CSV. Stored
+  per calculator in `localStorage` (`cheme-grid:<id>`). Changing "Solve for" writes the old results
+  into their column first, so it back-solves the same cases.
+- `app/export.py`: `GET /api/calculations.csv[?calculator=]`, UTF-8 with BOM (for Excel), a value and
+  a unit column per variable (the solved one holds the result), then extras.
 - Calculations run server-side, so the PWA needs a connection (the shell loads offline).
 
 ### Adding a calculator

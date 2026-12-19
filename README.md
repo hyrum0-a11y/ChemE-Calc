@@ -55,6 +55,32 @@ as an app (PWA), so a single codebase serves web and mobile.
   calculations on any device (web or installed phone app). Open one to load it
   back into the calculator, or rename / delete it.
 
+- **Table** (spreadsheet): pick a calculator and what to solve for, then a row per case.
+  Type or paste columns straight from Excel or Google Sheets, fill a column with an evenly
+  spaced series (e.g. current 100 → 200 kA in 11 steps), or load your saved runs. Each
+  column has a unit; a cell can carry its own (`25 psig`). Results and every calculated
+  extra appear per row; change "Solve for" to back-solve the same cases. Download as CSV.
+  The table is kept in the browser between visits.
+- **CSV export** of saved calculations: one file per calculator, or everything at once
+  (Saved tab). A value and a unit column per variable, plus every calculated extra.
+
+### From Python
+
+The formula engine is a plain Python package, so scripts and notebooks use the same formulas:
+
+```python
+from chemecalc import solve, solve_table
+
+solve("ideal_gas", "V", {"P": (1, "atm"), "n": (1, "mol"), "T": (0, "degC")}, "L").value  # 22.41
+
+rows = solve_table("production_rate", "mdot",
+                   [{"I": i} for i in (100, 150, 200)],          # kA (the column default below)
+                   units={"I": "kA", "mdot": "short_ton/day"},
+                   common={"N": 40, "M": 70.906, "z": 2, "eff": 95})
+[round(r["value"], 1) for r in rows]   # [133.0, 199.5, 266.0]; a bad row gives {"error": ...}
+# pandas: pd.DataFrame([{**r["extras"], "mdot": r["value"]} for r in rows])
+```
+
 Mix units freely (e.g. density in lbm/ft³ with diameter in cm); everything is
 converted through [pint](https://pint.readthedocs.io/).
 
@@ -63,7 +89,7 @@ converted through [pint](https://pint.readthedocs.io/).
 1. **PWA calculators** (done)
 2. **Deploy** at https://cheme.hyrumjones.com in Docker on Linode; merging to `main` auto-deploys within ~2 minutes (see CLAUDE.md, "Deploy steps")
 3. **Accounts + shared database** (done): sign-in and saved calculations in one SQLite database on the server
-4. Spreadsheet-style tables and a Python API using the same formulas
+4. **Spreadsheet + Python** (first version): Table tab, CSV export, `chemecalc.solve_table` for scripts
 
 ## Run locally
 
@@ -84,10 +110,10 @@ cp .env.example .env && docker compose up --build   # http://localhost:8200 (sam
 
 | Path | What |
 | --- | --- |
-| `chemecalc/` | Formula engine, pure Python, no web code. Reused by the API now, and by spreadsheets / Python API later. |
+| `chemecalc/` | Formula engine, pure Python, no web code. Reused by the API, the Table tab and Python scripts (`solve`, `solve_table`). |
 | `chemecalc/properties.py` | Fluid property lookup (CoolProp), unit-aware, no web code. |
 | `chemecalc/naoh.py` | NaOH–water vapour pressure, boiling point and enthalpy (Olsson et al. 1997). |
-| `app/main.py` | FastAPI: `GET /api/calculators`, `POST /api/calculators/{id}/solve`, `GET /api/substances`, `POST /api/properties`, `/api/auth/*`, `/api/calculations` (saved), serves the PWA. |
+| `app/main.py` | FastAPI: `GET /api/calculators`, `POST /api/calculators/{id}/solve`, `GET /api/substances`, `POST /api/properties`, `/api/auth/*`, `POST /api/calculators/{id}/table` (many rows), `/api/auth/*`, `/api/calculations` (saved), `GET /api/calculations.csv`, serves the PWA. |
 | `app/db.py`, `app/models.py`, `app/migrations/` | SQLAlchemy database (SQLite file) and Alembic migrations, applied at startup. |
 | `app/auth.py` | Accounts: scrypt password hashes, session cookie, sign-up rules. |
 | `app/static/` | The PWA: plain HTML/CSS/JS, manifest, service worker, icons. No build step. |
