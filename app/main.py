@@ -24,6 +24,7 @@ from chemecalc.table import MAX_ROWS
 from chemecalc import properties as props
 from chemecalc import flow as flowcalc
 from chemecalc import solutions as sols
+from chemecalc import gas_mixture as gas_mix
 
 STATIC = Path(__file__).parent / "static"
 
@@ -86,6 +87,7 @@ def list_calculators() -> list[dict]:
                     "property": v.property,
                     "flow": {"D": v.flow[0], "rho": v.flow[1]} if v.flow else None,
                     "choices": [{"label": lab, "value": val, "unit": u} for lab, val, u in v.choices],
+                    "default": {"value": v.default[0], "unit": v.default[1]} if v.default else None,
                 }
                 for v in f.variables
             ],
@@ -177,6 +179,28 @@ def property_lookup(req: PropertyRequest) -> dict:
         )
     except CalcError as e:
         raise HTTPException(422, str(e)) from None
+
+
+class GasMixtureRequest(BaseModel):
+    gas1: str = Field(max_length=64)
+    gas2: str = Field(max_length=64)
+    y1: float  # mol % of gas1
+    T: InputValue
+    P: InputValue  # absolute
+
+
+@app.post("/api/gas-mixture")
+def gas_mixture(req: GasMixtureRequest) -> dict:
+    """Compressibility factor of a two-gas mixture, in the same shape as /api/properties."""
+    try:
+        T = props._si(req.T.value, req.T.unit or "K", "K", "Temperature")
+        P = props._si(req.P.value, req.P.unit or "Pa", "Pa", "Pressure")
+        r = gas_mix.mixture_z(req.gas1, req.gas2, req.y1 / 100, T, P)
+    except CalcError as e:
+        raise HTTPException(422, str(e)) from None
+    return {"mixture": True, "phase": "gas mixture", "T": {"value": T, "unit": "K"}, "P": {"value": P, "unit": "Pa"},
+            "properties": {"z": {"value": r["z"], "unit": "dimensionless"}},
+            "warnings": r["warnings"], "source": r["method"], "z_virial": r["z_virial"]}
 
 
 class VelocityRequest(BaseModel):

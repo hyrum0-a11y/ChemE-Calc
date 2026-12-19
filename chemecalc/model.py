@@ -19,6 +19,8 @@ class Variable:
     # (diameter key, density key): the UI lets you enter a volumetric or mass flow instead of this velocity
     flow: tuple[str, str] | None = None
     choices: tuple[tuple[str, float, str], ...] = ()  # typical values to pick from: (label, value, unit)
+    # (value, unit) used when the input is left out, e.g. Z = 1 in the gas law; the UI prefills it
+    default: tuple[float, str] | None = None
 
 
 @dataclass(frozen=True)
