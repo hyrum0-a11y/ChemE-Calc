@@ -181,3 +181,40 @@ ul.refs { font-size: .9rem; color: var(--muted); }
   .form { max-width: 480px; margin-inline: auto; }
   .card.form { max-width: 480px; }
 }
+
+/* --- Table (spreadsheet) tab ------------------------------------------------------ */
+.grid-tools { display: grid; gap: 8px; margin-bottom: 12px; }
+.grid-tools label.solve { margin: 0; }
+table.grid { border-collapse: separate; border-spacing: 0; font-size: .85rem; }
+table.grid th, table.grid td { padding: 3px 4px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+table.grid thead th { vertical-align: bottom; font-weight: 400; min-width: 7rem; max-width: 10rem; white-space: normal; line-height: 1.2; }
+table.grid thead th .row-name { font-size: .72rem; color: var(--muted); }
+table.grid thead th select { display: block; margin-top: 4px; min-height: 32px; padding: 2px 4px; font-size: .8rem; }
+table.grid thead th.solved { color: var(--ok); }
+table.grid thead th.calc { color: var(--ok); font-size: .78rem; font-weight: 600; min-width: 8rem; }
+table.grid th.rn { position: sticky; left: 0; z-index: 1; background: var(--card); color: var(--muted); font-weight: 400; text-align: center; min-width: 0; }
+table.grid tbody th.rn { padding: 2px; }
+table.grid tbody th.rn .acts { display: flex; gap: 2px; justify-content: center; }
+.card table.grid tbody th.rn button { min-height: 26px; min-width: 26px; padding: 0 4px; font-size: .75rem; }
+table.grid td input, table.grid td select { min-height: 34px; padding: 4px 6px; font-size: .9rem; width: 7.5rem; border-radius: 6px; }
+table.grid td input.bad { border-color: var(--error); color: var(--error); }
+table.grid td.solved { font-weight: 700; color: var(--ok); background: color-mix(in srgb, var(--brand) 9%, transparent); white-space: nowrap; min-width: 7rem; }
+table.grid td.solved.err { color: var(--error); font-weight: 400; font-size: .78rem; white-space: normal; max-width: 14rem; background: color-mix(in srgb, var(--error) 8%, transparent); }
+table.grid td.calc { color: var(--ok); font-size: .78rem; white-space: pre-line; min-width: 8rem; max-width: 16rem; }
+.grid-actions { margin-top: 12px; align-items: center; }
+label.check { display: flex; align-items: center; gap: 6px; font-size: .9rem; color: var(--muted); }
+label.check input { width: auto; min-height: 0; accent-color: var(--brand); }
+#grid-msg { display: block; margin-top: 8px; }
+.fill { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: 8px;
+  background: color-mix(in srgb, var(--brand) 8%, transparent); }
+.fill p, .fill select, .fill .error { grid-column: 1 / -1; margin: 0; }
+a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--card); color: var(--text); text-decoration: none; font-size: 1rem; }
+.saved-top { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.saved-export { margin-top: 10px; }
+.saved-export button, .saved-export a.button { min-height: 36px; padding: 4px 12px; font-size: .9rem; }
+@media (min-width: 960px) {
+  .grid-tools { grid-template-columns: auto minmax(240px, 420px) minmax(240px, 360px); align-items: center; }
+  .fill { grid-template-columns: 2fr 1fr 1fr 1fr auto; max-width: 860px; }
+  .fill select { grid-column: auto; }
+}
