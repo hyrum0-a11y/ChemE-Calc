@@ -239,3 +239,7 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 @media (min-width: 960px) {
   .vars { align-items: start; }
 }
+.update-bar { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  background: var(--brand); color: #fff; padding: 10px 14px; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.25);
+  display: flex; gap: 10px; align-items: center; font-size: .95rem; z-index: 10; max-width: calc(100% - 24px); }
+.update-bar button { background: #fff; color: var(--brand); border: 0; border-radius: 8px; padding: 6px 12px; font-weight: 600; cursor: pointer; }

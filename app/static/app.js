@@ -1276,5 +1276,18 @@ function showAccount() {
     msg));
 }
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+// A new version takes over as soon as its service worker installs (skipWaiting + claim). Reload
+// right away if the page has just opened; later, offer a reload instead of interrupting typing.
+const OPENED = Date.now();
+if ("serviceWorker" in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("/sw.js").then((reg) => reg.update()).catch(() => {});
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController) return;  // first visit: nothing old to replace
+    if (Date.now() - OPENED < 8000) { location.reload(); return; }
+    if ($("#update-bar")) return;
+    document.body.append(el("div", { id: "update-bar", class: "update-bar" }, "A new version of ChemE-Calc is ready. ",
+      el("button", { type: "button", onclick: () => location.reload() }, "Reload")));
+  });
+}
 init();

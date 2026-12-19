@@ -37,6 +37,16 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="ChemE-Calc", version="0.2.0", lifespan=lifespan)
 
 
+@app.middleware("http")
+async def revalidate_static(request: Request, call_next):
+    """App files: browsers must check for a newer copy every time (cheap 304 via ETag), so a deploy
+    shows up on the next open instead of after the browser's own guess at freshness."""
+    response = await call_next(request)
+    if not request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-cache")
+    return response
+
+
 class InputValue(BaseModel):
     value: float
     unit: str = ""
