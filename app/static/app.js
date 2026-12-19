@@ -1,8 +1,8 @@
 "use strict";
 
 const state = { calcs: [], current: null, solveFor: null, values: {}, result: null, user: null, signupOpen: false,
-  subs: null, fluid: { substance: "Water", mode: "tp", phase: "liquid", T: { value: "25", unit: "degC" },
-    P: { value: "1", unit: "atm" } }, propUnits: {}, propPick: null, sendTo: null, fluidSource: null,
+  subs: null, fluid: { kind: "fluid", substance: "Water", mode: "tp", phase: "liquid", T: { value: "25", unit: "degC" },
+    P: { value: "1", unit: "atm" }, solute: "NaOH", conc: { value: "32", unit: "percent" } }, helper: null, propUnits: {}, propPick: null, sendTo: null, fluidSource: null,
   compare: null, sendFrom: "A", view: "calc" };  // view: "calc" or "info" (definitions)  // compare = second fluid state (B) when comparing
 const STATE_PROPS = new Set(["temperature", "pressure"]);
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -107,22 +107,25 @@ function select(id, preset) {
     ...(preset?.values || {}) };
   state.fluidSource = preset?.fluid || null;
   state.result = null;
+  state.helper = null;
   setTab(calc.id);
   render();
 }
 
 // Labels for compound units the generic rule renders poorly (heat-transfer coefficients, tons).
 const UNIT_LABELS = { "Btu/(hour*ft**2*delta_degF)": "Btu/(h·ft²·°F)", "W/(m**2*K)": "W/(m²·K)",
+  "gal/min": "gpm (US)", "ft**3/min": "ft³/min (cfm)", "bbl/day": "bbl/day (oil)", "lb/h": "lb/h",
   "kW/(m**2*K)": "kW/(m²·K)" };
 const unitText = (u) => UNIT_LABELS[u] || unitLabel(u);
 
 function render() {
   const c = state.current;
+  state.helper = null;  // a redraw closes any open input helper
   if (state.view === "info") {
     $("#calc").replaceChildren(el("div", { class: "card" }, calcPicker(c), viewSwitch(render), calcInfo(c)));
     return;
   }
-  const solveSelect = el("select", { id: "solve-for", onchange: (e) => { state.solveFor = e.target.value; render(); } },
+  const solveSelect = el("select", { id: "solve-for", onchange: (e) => { state.solveFor = e.target.value; state.helper = null; render(); } },
     ...c.variables.filter((v) => !c.solvable || c.solvable.includes(v.key))
       .map((v) => el("option", { value: v.key, selected: v.key === state.solveFor }, `${v.symbol} — ${v.name}`)));
 
@@ -133,14 +136,16 @@ function render() {
       id: `in-${v.key}`, type: target ? "text" : "number", inputmode: "decimal", step: "any",
       readonly: target, placeholder: target ? "result" : "enter value", "aria-label": v.name,
       value: target ? "" : saved.value ?? "",
-      oninput: (e) => { (state.values[v.key] ||= {}).value = e.target.value; markEdited(v.key); compute(); },
+      oninput: (e) => { (state.values[v.key] ||= {}).value = e.target.value; markEdited(v.key); compute(); flowFollow(c, v.key); },
     });
     const unit = el("select", {
       id: `unit-${v.key}`, "aria-label": `${v.name} unit`,
-      onchange: (e) => { (state.values[v.key] ||= {}).unit = e.target.value; markEdited(v.key); compute(); },
+      onchange: (e) => { (state.values[v.key] ||= {}).unit = e.target.value; markEdited(v.key); compute(); flowFollow(c, v.key, true); },
     }, ...v.units.map((u) => el("option", { value: u, selected: u === (saved.unit || v.default_unit) }, unitText(u))));
-    return el("div", { class: "row" + (target ? " target" : "") },
-      el("span", { class: "name" }, `${v.symbol} · ${v.name}${target ? " (solving)" : ""}`), input, unit);
+    return el("div", { class: "var", id: `var-${v.key}` },
+      el("div", { class: "row" + (target ? " target" : "") },
+        el("span", { class: "name" }, `${v.symbol} · ${v.name}${target ? " (solving)" : ""}`, helperButtons(c, v)), input, unit),
+      el("div", { class: "helper-slot", id: `help-${v.key}` }));
   });
 
   $("#calc").replaceChildren(el("div", { class: "card" },
@@ -154,7 +159,6 @@ function render() {
         el("label", { class: "solve", for: "solve-for" }, "Solve for"), solveSelect,
         presetPicker(c),
         el("div", { id: "fluid-src" }, fluidBanner()),
-        loadPropsBox(c),
         el("div", { class: "vars" }, ...rows),
         conditionsBox(c)),
       el("div", { class: "split-side" },
@@ -284,23 +288,59 @@ function fluidRequest(units, f = state.fluid) {
   return { substance: f.substance, mode: f.mode, phase: f.phase, T: num(f.T), P: num(f.P), units };
 }
 
+async function loadSolutions() {
+  if (!state.sols) state.sols = await api("/api/solutions");
+  return state.sols;
+}
+
+// Properties of a pure fluid (CoolProp) or an aqueous solution (caustic, brine, acids), same shape.
+async function fetchFluid(units, f = state.fluid) {
+  if (f.kind !== "solution") return api("/api/properties", { method: "POST", body: fluidRequest(units, f) });
+  const num = (x) => x.value === "" ? null : { value: Number(x.value), unit: x.unit };
+  if (f.conc.value === "") throw new Error("Enter the concentration");
+  if (f.T.value === "") throw new Error("Enter the temperature");
+  return api("/api/solution", { method: "POST", body: { solute: f.solute, conc: num(f.conc), T: num(f.T),
+    P: num(f.P), units } });
+}
+
+// Pure fluid or solution: the inputs for either. Used by the Properties tab and the per-input lookup.
+function fluidPanel(f, onchange) {
+  const kind = (k, label) => el("button", { type: "button", role: "tab", "aria-selected": String((f.kind || "fluid") === k),
+    onclick: () => { if ((f.kind || "fluid") !== k) { f.kind = k; onchange(true); } } }, label);
+  const head = el("div", { class: "view-switch kind-switch", role: "tablist" }, kind("fluid", "Pure fluid"), kind("solution", "Solution in water"));
+  if (f.kind !== "solution") return [head, substanceSelect(() => onchange(), f), ...stateInputs(onchange, f)];
+  const sols = state.sols;
+  const row = (label, x, units, labels = {}) => el("div", { class: "row" }, el("span", { class: "name" }, label),
+    el("input", { type: "number", inputmode: "decimal", step: "any", value: x.value, "aria-label": label,
+      oninput: (e) => { x.value = e.target.value; onchange(); } }),
+    el("select", { "aria-label": `${label} unit`, onchange: (e) => { x.unit = e.target.value; onchange(); } },
+      ...units.map((u) => el("option", { value: u, selected: u === x.unit }, labels[u] || unitLabel(u)))));
+  return [head,
+    el("select", { "aria-label": "Solution", onchange: (e) => { f.solute = e.target.value; onchange(); } },
+      ...sols.solutes.map((x) => el("option", { value: x.id, selected: x.id === f.solute }, `${x.formula} · ${x.name}`))),
+    row("Concentration", f.conc, sols.conc_units, { percent: "wt %", "mol/kg": "mol/kg water" }),
+    row("Temperature", f.T, state.subs.t_units),
+    row("Pressure (absolute; for the boiling point)", f.P, state.subs.p_units)];
+}
+
 async function showProperties() {
   setTab("properties");
   const main = $("#calc");
-  try { await loadSubstances(); } catch (err) {
+  try { await Promise.all([loadSubstances(), loadSolutions()]); } catch (err) {
     main.replaceChildren(el("p", { class: "status error" }, err.message)); return;
   }
   const out = el("div", { id: "props-out" });
   const onState = (structural) => { if (structural) draw(); update(); };
   const panel = (f, label) => el("div", { class: label ? "state-panel" : "" },
     label ? el("p", { class: "panel-label" }, label) : "",
-    substanceSelect(update, f), ...stateInputs(onState, f));
+    ...fluidPanel(f, onState));
   const draw = () => state.view === "info"
     ? main.replaceChildren(el("div", { class: "card" }, viewSwitch(() => { draw(); update(); }), propsInfo()))
     : main.replaceChildren(el("div", { class: "card" },
     viewSwitch(() => { draw(); update(); }),
     el("p", { class: "equation" }, "Fluid properties"),
-    el("p", { class: "muted" }, "Water/steam (IAPWS-95) and 130+ other fluids, from CoolProp. Pressures are absolute."),
+    el("p", { class: "muted" }, "Water/steam (IAPWS-95) and 130+ other fluids from CoolProp, or solutions in water " +
+      "(caustic soda, brine, acids, salts). Pressures are absolute."),
     el("div", { class: "split props-split" },
       el("div", { class: "split-main" },
         panel(state.fluid, state.compare ? "A" : ""),
@@ -315,8 +355,7 @@ async function showProperties() {
   function update() { clearTimeout(t); t = setTimeout(fetchProps, 150); }
   async function fetchProps() {
     if (state.view === "info") return;
-    const get = (f) => api("/api/properties", { method: "POST", body: fluidRequest(state.propUnits, f) })
-      .then((r) => ({ r }), (err) => ({ err }));
+    const get = (f) => fetchFluid(state.propUnits, f).then((r) => ({ r }), (err) => ({ err }));
     const [a, b] = await Promise.all([get(state.fluid), state.compare ? get(state.compare) : null]);
     const errors = [a, b].filter((x) => x?.err).map((x, i) => (state.compare ? `${x === a ? "A" : "B"}: ` : "") + x.err.message);
     if (errors.length) { out.replaceChildren(...errors.map((m) => el("p", { class: "status error" }, m))); return; }
@@ -327,6 +366,7 @@ async function showProperties() {
 }
 
 function phaseText(r) {
+  if (r.solute) return r.phase;
   return r.mode === "tp" ? r.phase
     : `${r.phase} at ${fmt(r.mode === "sat_t" ? r.P.value / 1000 : r.T.value - 273.15)} ${r.mode === "sat_t" ? "kPa" : "°C"}`;
 }
@@ -338,8 +378,10 @@ function propsTable(r, rB, refresh) {
   state.propPick ||= new Set(linkable);
   const send = sendBox({ A: r, B: rB }, linkable);
   const show = (x) => rB ? fmt(Number(x.toPrecision(5))) : fmt(x); // 5 significant figures when comparing (narrow phones)
-  const num = (res, key) => el("td", { class: "num" }, res.properties[key].value == null ? "—" : show(res.properties[key].value));
-  const rows = Object.entries(r.properties).map(([key, p]) => el("tr", {},
+  const num = (res, key) => el("td", { class: "num" }, res.properties[key]?.value == null ? "—" : show(res.properties[key].value));
+  // When comparing a fluid with a solution, list every property either one has.
+  const all = { ...(rB?.properties || {}), ...r.properties };
+  const rows = Object.entries(all).map(([key, p]) => el("tr", {},
     el("td", { class: "pick" }, linkable.has(key)
       ? el("input", { type: "checkbox", "aria-label": `Send ${p.name}`, checked: state.propPick.has(key),
           onchange: (e) => { e.target.checked ? state.propPick.add(key) : state.propPick.delete(key); send.refresh(); } })
@@ -348,8 +390,8 @@ function propsTable(r, rB, refresh) {
     el("th", { scope: "row" }, p.name, " ", el("span", { class: "muted" }, p.symbol), rB ? unitCell(key, p) : ""),
     num(r, key),
     rB ? num(rB, key) : el("td", {}, unitCell(key, p))));
-  const label = (res, x) => el("p", { class: "status" }, x ? `${x}: ` : "Phase: ",
-    el("span", { class: "regime" }, (x ? `${subName(x === "A" ? state.fluid : state.compare)} · ` : "") + phaseText(res)));
+  const label = (res, x) => el("p", { class: "status" }, x ? `${x}: ` : res.solute ? "" : "Phase: ",
+    el("span", { class: "regime" }, (x || res.solute ? `${subName(x === "B" ? state.compare : state.fluid)} · ` : "") + phaseText(res)));
   return el("div", {},
     label(r, rB ? "A" : ""), rB ? label(rB, "B") : "",
     ...r.warnings.map((w) => el("p", { class: "status error" }, (rB ? "A: " : "") + w)),
@@ -358,7 +400,10 @@ function propsTable(r, rB, refresh) {
     el("div", { class: "table-wrap" }, el("table", { class: "props" + (rB ? " compare" : "") },
       rB ? el("thead", {}, el("tr", {}, el("td"), el("td"), el("th", { class: "num" }, "A"), el("th", { class: "num" }, "B"))) : "",
       el("tbody", {}, ...rows))),
-    el("p", { class: "muted" }, `Source: ${r.source}. “—” means no model for this fluid or state.`));
+    ...[["", r], ["B: ", rB]].filter(([, x]) => x?.composition).map(([pre, x]) => el("div", {},
+      el("p", { class: "panel-label comp-label" }, `${rB ? pre || "A: " : ""}Concentration`),
+      el("dl", { class: "extras" }, ...Object.entries(x.composition).flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])))),
+    el("p", { class: "muted" }, `Source: ${r.source}${rB && rB.source !== r.source ? `; B: ${rB.source}` : ""}. “—” means no model for this fluid or state.`));
 }
 
 function unitCell(key, p) {
@@ -369,13 +414,19 @@ function unitCell(key, p) {
 }
 let propsRefresh = () => {};
 
-const subName = (f) => state.subs?.substances.find((s) => s.id === f.substance)?.name || f.substance;
+const subName = (f) => f.kind === "solution"
+  ? `${f.conc.value} ${{ percent: "wt %", "mol/kg": "mol/kg" }[f.conc.unit] || f.conc.unit} ${state.sols?.solutes.find((x) => x.id === f.solute)?.formula || f.solute}`
+  : state.subs?.substances.find((s) => s.id === f.substance)?.name || f.substance;
 
 // --- Fluid source: which fluid state loaded inputs came from ------------------------
 
 function fluidSourceFrom(r, inputs, f = state.fluid) {
   const name = subName(f);
   const entered = (x) => ({ value: Number(x.value), unit: x.unit });
+  if (f.kind === "solution") {
+    return { substance: `solution:${f.solute}`, name, mode: "solution", phase: "solution", T: entered(f.T),
+      P: f.P.value === "" ? null : entered(f.P), inputs, edited: false };
+  }
   const computed = (key) => ({ value: Number(r.properties[key].value.toPrecision(6)), unit: r.properties[key].unit });
   return {
     substance: f.substance, name, mode: f.mode, phase: r.phase,
@@ -388,7 +439,8 @@ function fluidSourceFrom(r, inputs, f = state.fluid) {
 function fluidText(src, calc = state.current) {
   const q = (x) => x ? `${fmt(x.value)} ${unitLabel(x.unit)}` : "";
   const syms = src.inputs.map((k) => calc?.variables.find((v) => v.key === k)?.symbol || k).join(", ");
-  return `${src.name} · ${src.phase} · ${[q(src.T), q(src.P)].filter(Boolean).join(", ")} → ${syms}` +
+  const solution = src.mode === "solution";
+  return `${src.name}${solution ? "" : " · " + src.phase} · ${[q(src.T), solution ? "" : q(src.P)].filter(Boolean).join(", ")} → ${syms}` +
     (src.edited ? " (edited after loading)" : "");
 }
 
@@ -453,7 +505,7 @@ async function sendTo(r, { c, vars }, f = state.fluid) {
   }
   let res = r;
   if (vars.some((v) => units[v.property] !== r.properties[v.property].unit)) {
-    res = await api("/api/properties", { method: "POST", body: fluidRequest(units, f) });
+    res = await fetchFluid(units, f);
   }
   const values = {};
   for (const v of vars) {
@@ -466,43 +518,148 @@ async function sendTo(r, { c, vars }, f = state.fluid) {
   select(c.id, { solveFor, values, fluid: fluidSourceFrom(r, vars.map((v) => v.key), f) });
 }
 
-// In a calculator: load linked variables (e.g. ρ and μ for Reynolds) from a fluid state.
-function loadPropsBox(c) {
-  const linked = c.variables.filter((v) => v.property && !STATE_PROPS.has(v.property));
-  if (!linked.length) return "";
-  const box = el("details", { class: "load-props", open: state.loadOpen || false,
-    ontoggle: (e) => { state.loadOpen = e.target.open; if (e.target.open) fill(); } },
-    el("summary", {}, `Load ${linked.map((v) => v.symbol).join(", ")} from a fluid`));
-  const body = el("div", {});
+// --- Input helpers in a calculator --------------------------------------------------
+// Beside an input: "Look up" (a property from a fluid or solution), "Typical values" (e.g. pipe
+// roughness) and "From flow rate" (velocity from Q or ṁ and the pipe diameter). One open at a time.
+
+function helperButtons(c, v) {
+  if (v.key === state.solveFor) return "";
+  const btn = (type, label) => el("button", { type: "button", class: "help-btn", "data-type": type,
+    "aria-expanded": String(state.helper?.key === v.key && state.helper?.type === type),
+    onclick: () => toggleHelper(c, v, type) }, label);
+  return el("span", { class: "help-btns" },
+    v.property && !STATE_PROPS.has(v.property) ? btn("lookup", "Look up") : "",
+    v.choices?.length ? btn("choices", "Typical values") : "",
+    v.flow ? btn("flow", "From flow rate") : "");
+}
+
+function toggleHelper(c, v, type) {
+  const same = state.helper?.key === v.key && state.helper?.type === type;
+  state.helper = same ? null : { key: v.key, type };
+  for (const slot of document.querySelectorAll(".helper-slot")) slot.replaceChildren();
+  for (const b of document.querySelectorAll(".help-btn")) b.setAttribute("aria-expanded", "false");
+  if (same) return;
+  $(`#var-${v.key} .help-btn[data-type="${type}"]`)?.setAttribute("aria-expanded", "true");
+  const slot = $(`#help-${v.key}`);
+  if (type === "choices") slot.replaceChildren(choicesPanel(v));
+  else if (type === "flow") slot.replaceChildren(flowPanel(c, v));
+  else lookupPanel(c, v).then((p) => slot.replaceChildren(p));
+}
+
+// The "From flow rate" panel recomputes the velocity when D, ρ or the velocity's unit changes.
+function flowFollow(c, key, unitChange = false) {
+  const h = state.helper;
+  if (h?.type !== "flow" || !state.flowPanel?.isConnected) return;
+  const v = c.variables.find((x) => x.key === h.key);
+  if (key === v.flow.D || key === v.flow.rho || (unitChange && key === v.key)) state.flowPanel.run();
+}
+
+function setInput(v, value, unit) {
+  const val = String(Number(Number(value).toPrecision(6)));
+  (state.values[v.key] ||= {}).value = val;
+  $(`#in-${v.key}`).value = val;
+  if (unit && v.units.includes(unit)) { state.values[v.key].unit = unit; $(`#unit-${v.key}`).value = unit; }
+  markEdited(v.key);
+}
+
+function choicesPanel(v) {
+  return el("div", { class: "helper" },
+    el("p", { class: "muted" }, `Typical ${v.name.toLowerCase()} (tap to use):`),
+    el("div", { class: "choices" }, ...v.choices.map((ch) => el("button", { type: "button", onclick: () => {
+      setInput(v, ch.value, ch.unit); state.helper = null;
+      // The preset picker (e.g. pipe material) may name this value: redraw so it shows the match or Custom.
+      if (state.current.presets?.some((p) => v.key in p.values)) render();
+      else { $(`#help-${v.key}`).replaceChildren(); compute(); }
+    } }, el("span", {}, ch.label), el("b", {}, `${fmt(ch.value)} ${unitText(ch.unit)}`)))));
+}
+
+let flowUnits;
+function flowPanel(c, v) {
+  const st = (state.flowIn ||= {})[v.key] ||= { value: "", unit: "m**3/h" };
   const msg = el("p", { class: "status" });
-  async function fill() {
-    try { await loadSubstances(); } catch (err) { msg.textContent = err.message; return; }
-    body.replaceChildren(substanceSelect(() => {}), ...stateInputs((s) => s && fill()),
-      el("button", { type: "button", class: "primary", onclick: load }, "Load values"), msg);
-  }
-  async function load() {
-    const targets = linked.filter((v) => v.key !== state.solveFor);
-    const units = Object.fromEntries(targets.map((v) => [v.property, $(`#unit-${v.key}`).value]));
+  const box = el("div", { class: "helper" });
+  const run = async () => {
+    if (st.value === "") { msg.className = "status"; msg.textContent = ""; return; }
+    const val = (key) => ({ value: Number($(`#in-${key}`)?.value), unit: $(`#unit-${key}`)?.value });
+    const d = $(`#in-${v.flow.D}`)?.value;
+    if (!d || v.flow.D === state.solveFor) { msg.className = "status error"; msg.textContent = `Enter ${c.variables.find((x) => x.key === v.flow.D).symbol} first.`; return; }
+    const rho = $(`#in-${v.flow.rho}`)?.value && v.flow.rho !== state.solveFor ? val(v.flow.rho) : null;
     try {
-      const r = await api("/api/properties", { method: "POST", body: fluidRequest(units) });
-      const missing = [];
-      for (const v of targets) {
-        const p = r.properties[v.property];
-        if (p.value == null) { missing.push(v.name); continue; }
-        const val = String(Number(p.value.toPrecision(6)));
-        (state.values[v.key] ||= {}).value = val;
-        state.values[v.key].unit = p.unit;
-        $(`#in-${v.key}`).value = val;
-      }
-      const filled = targets.filter((v) => r.properties[v.property].value != null).map((v) => v.key);
-      if (filled.length) { state.fluidSource = fluidSourceFrom(r, filled); $("#fluid-src").replaceChildren(fluidBanner()); }
-      msg.className = missing.length ? "status error" : "status";
-      msg.textContent = missing.length ? `No model for: ${missing.join(", ")}` : `Loaded (${r.phase}).`;
+      const r = await api("/api/velocity", { method: "POST", body: { flow: { value: Number(st.value), unit: st.unit },
+        D: val(v.flow.D), rho, unit: $(`#unit-${v.key}`).value } });
+      setInput(v, r.value);
+      msg.className = "status"; msg.textContent = `${v.symbol} = ${fmt(r.value)} ${unitText(r.unit)}. Updates when you change the flow or ${c.variables.find((x) => x.key === v.flow.D).symbol}.`;
       compute();
     } catch (err) { msg.className = "status error"; msg.textContent = err.message; }
+  };
+  box.run = run;
+  const draw = () => box.replaceChildren(
+    el("p", { class: "muted" }, `${v.symbol} = flow ÷ (π${c.variables.find((x) => x.key === v.flow.D).symbol}²/4). A mass flow uses ρ.`),
+    el("div", { class: "row" },
+      el("span", { class: "name" }, "Flow rate (volumetric or mass)"),
+      el("input", { type: "number", inputmode: "decimal", step: "any", value: st.value, "aria-label": "Flow rate",
+        oninput: (e) => { st.value = e.target.value; run(); } }),
+      el("select", { "aria-label": "Flow rate unit", onchange: (e) => { st.unit = e.target.value; run(); } },
+        el("optgroup", { label: "Volumetric" }, ...flowUnits.volume.map((u) => el("option", { value: u, selected: u === st.unit }, unitText(u)))),
+        el("optgroup", { label: "Mass (needs ρ)" }, ...flowUnits.mass.map((u) => el("option", { value: u, selected: u === st.unit }, unitText(u)))))),
+    msg);
+  if (flowUnits) draw();
+  else api("/api/flow-units").then((u) => { flowUnits = u; draw(); }).catch((err) => box.replaceChildren(el("p", { class: "status error" }, err.message)));
+  state.flowPanel = box;
+  if (flowUnits) setTimeout(run, 0);
+  return box;
+}
+
+async function lookupPanel(c, v) {
+  try { await Promise.all([loadSubstances(), loadSolutions()]); } catch (err) { return el("p", { class: "status error" }, err.message); }
+  const f = state.fluid;  // shared: the last fluid used is offered again for the next input
+  const linked = c.variables.filter((x) => x.property && !STATE_PROPS.has(x.property) && x.key !== state.solveFor);
+  // Others to fill at the same time: ticked unless they're the same property (e.g. hot and cold cp).
+  const also = (state.alsoFill ||= {});
+  for (const x of linked) if (!(x.key in also)) also[x.key] = x.property !== v.property;
+  const box = el("div", { class: "helper" });
+  const preview = el("div", { class: "lookup-out" });
+  let last = null, t;
+  // Solution warnings name their property; show only those for the inputs being filled.
+  const NAMES = { density: "Density", viscosity: "Viscosity", cp: "Heat capacity", conductivity: "Thermal conductivity" };
+  const relevant = (w) => { const k = Object.entries(NAMES).find(([, n]) => w.startsWith(n + ":"))?.[0];
+    return !k || linked.some((x) => x.property === k); };
+  const update = () => { clearTimeout(t); t = setTimeout(fetchIt, 200); };
+  async function fetchIt() {
+    const units = Object.fromEntries(linked.map((x) => [x.property, $(`#unit-${x.key}`).value]));
+    try { last = await fetchFluid(units, f); } catch (err) { last = null; preview.replaceChildren(el("p", { class: "status error" }, err.message)); return; }
+    const line = (x) => {
+      const p = last.properties[x.property];
+      const val = p?.value == null ? "no value" : `${fmt(Number(p.value.toPrecision(6)))} ${unitText(p.unit)}`;
+      if (x.key === v.key) return el("p", { class: "lookup-main" }, `${x.symbol} = ${val}`);
+      return el("label", { class: "check" }, el("input", { type: "checkbox", checked: also[x.key],
+        onchange: (e) => { also[x.key] = e.target.checked; } }), ` also ${x.symbol} = ${val}`);
+    };
+    preview.replaceChildren(el("p", { class: "muted" }, `${subName(f)} · ${phaseText(last)}`), line(v),
+      ...linked.filter((x) => x.key !== v.key).map(line),
+      ...last.warnings.filter(relevant).map((w) => el("p", { class: "status error small" }, w)));
   }
-  box.append(body);
-  if (state.loadOpen) fill();
+  const use = () => {
+    if (!last) return;
+    const filled = [];
+    for (const x of linked) {
+      if (x.key !== v.key && !also[x.key]) continue;
+      const p = last.properties[x.property];
+      if (p?.value == null) continue;
+      setInput(x, p.value, p.unit);
+      filled.push(x.key);
+    }
+    if (!filled.length) return;
+    state.fluidSource = fluidSourceFrom(last, filled, f);
+    $("#fluid-src").replaceChildren(fluidBanner());
+    state.helper = null;
+    $(`#help-${v.key}`).replaceChildren();
+    compute();
+  };
+  const draw = () => box.replaceChildren(...fluidPanel(f, (structural) => { if (structural) draw(); update(); }), preview,
+    el("button", { type: "button", class: "primary", onclick: use }, "Use"));
+  draw();
+  fetchIt();
   return box;
 }
 
@@ -545,7 +702,9 @@ function propsInfo() {
       [el("dt", {}, `${p.symbol} — ${p.name}`), el("dd", {}, p.definition,
         el("span", { class: "muted units" }, p.units[0] === "dimensionless" ? "Dimensionless" : `Units: ${p.units.map(unitLabel).join(", ")}`))]))),
     infoSection("Assumptions and validity", el("ul", {}, ...s.assumptions.map((a) => el("li", {}, a)))),
-    infoSection("References", el("ul", { class: "refs" }, ...s.references.map((r) => el("li", {}, r)))));
+    infoSection("References", el("ul", { class: "refs" }, ...s.references.map((r) => el("li", {}, r)))),
+    state.sols ? infoSection("Solutions in water: assumptions", el("ul", {}, ...state.sols.assumptions.map((a) => el("li", {}, a)))) : "",
+    state.sols ? infoSection("Solutions in water: references", el("ul", { class: "refs" }, ...state.sols.references.map((r) => el("li", {}, r)))) : "");
 }
 
 // --- Calculator and product pickers ----------------------------------------------

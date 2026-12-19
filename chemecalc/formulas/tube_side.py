@@ -19,7 +19,7 @@ RHO = Variable("rho", "Fluid density", "ρ", "kg/m**3", "kg/m**3", ("kg/m**3", "
                property="density")
 MU = Variable("mu", "Dynamic viscosity (bulk)", "μ", "Pa*s", "cP", ("cP", "mPa*s", "Pa*s", "lbm/(ft*s)"),
               property="viscosity")
-V = Variable("v", "Mean velocity in the tube", "v", "m/s", "m/s", ("m/s", "ft/s", "cm/s"))
+V = Variable("v", "Mean velocity in the tube", "v", "m/s", "m/s", ("m/s", "ft/s", "cm/s"), flow=("D", "rho"))
 D = Variable("D", "Tube inside diameter", "D", "m", "mm", ("mm", "in", "m", "cm"))
 REF_RE = "Reynolds number Re = ρ·v·D/μ (same as the Reynolds calculator)."
 FLUID_DEFS = {
@@ -223,6 +223,19 @@ def _dp_extras(v) -> dict[str, str]:
     return out
 
 
+# Typical absolute roughness of clean pipe and tube walls (Moody 1944; Crane TP-410; Perry's).
+ROUGHNESS_CHOICES = (
+    ("Drawn tubing (exchanger tubes, Cu, SS, Ti)", 0.0015, "mm"),
+    ("Commercial steel pipe, new", 0.045, "mm"),
+    ("PVC, PE, FRP, glass", 0.0015, "mm"),
+    ("Asphalted cast iron", 0.12, "mm"),
+    ("Galvanised iron", 0.15, "mm"),
+    ("Cast iron", 0.26, "mm"),
+    ("Old, corroded steel (≈)", 0.5, "mm"),
+    ("Concrete, smooth (≈)", 0.3, "mm"),
+    ("Concrete, rough (≈)", 3.0, "mm"),
+    ("Riveted steel (≈, 0.9–9 mm)", 3.0, "mm"),
+)
 ROUGHNESS = (
     Preset("drawn", "Drawn tubing (exchanger tubes, Cu, SS, Ti): ε = 0.0015 mm", {"eps": (0.0015, "mm")}),
     Preset("steel", "Commercial steel pipe, new: ε = 0.045 mm", {"eps": (0.045, "mm")}),
@@ -244,7 +257,8 @@ DARCY = ExplicitFormula(
         Variable("dP", "Frictional pressure drop", "ΔP", "Pa", "kPa", ("kPa", "Pa", "bar", "psi", "inH2O")),
         Variable("L", "Flow length", "L", "m", "m", ("m", "ft", "km")),
         V, D, RHO, MU,
-        Variable("eps", "Wall roughness", "ε", "m", "mm", ("mm", "in", "m", "um"), positive=False),
+        Variable("eps", "Wall roughness", "ε", "m", "mm", ("mm", "in", "m", "um"), positive=False,
+                 choices=ROUGHNESS_CHOICES),
     ),
     solve_fn=_dp_solve,
     extras=_dp_extras,

@@ -22,6 +22,8 @@ from app.models import Calculation, User
 from chemecalc import CALCULATORS, CalcError, solve, solve_table
 from chemecalc.table import MAX_ROWS
 from chemecalc import properties as props
+from chemecalc import flow as flowcalc
+from chemecalc import solutions as sols
 
 STATIC = Path(__file__).parent / "static"
 
@@ -72,6 +74,8 @@ def list_calculators() -> list[dict]:
                     "default_unit": v.default_unit,
                     "units": list(v.units),
                     "property": v.property,
+                    "flow": {"D": v.flow[0], "rho": v.flow[1]} if v.flow else None,
+                    "choices": [{"label": lab, "value": val, "unit": u} for lab, val, u in v.choices],
                 }
                 for v in f.variables
             ],
@@ -161,6 +165,52 @@ def property_lookup(req: PropertyRequest) -> dict:
             P=(req.P.value, req.P.unit or "Pa") if req.P else None,
             phase=req.phase, units=req.units,
         )
+    except CalcError as e:
+        raise HTTPException(422, str(e)) from None
+
+
+class VelocityRequest(BaseModel):
+    flow: InputValue
+    D: InputValue
+    rho: InputValue | None = None
+    unit: str = "m/s"
+
+
+@app.get("/api/flow-units")
+def flow_units() -> dict:
+    return {"volume": list(flowcalc.VOLUME_FLOW_UNITS), "mass": list(flowcalc.MASS_FLOW_UNITS)}
+
+
+@app.post("/api/velocity")
+def velocity_from_flow(req: VelocityRequest) -> dict:
+    try:
+        v = flowcalc.velocity((req.flow.value, req.flow.unit), (req.D.value, req.D.unit),
+                              (req.rho.value, req.rho.unit) if req.rho else None, req.unit)
+    except CalcError as e:
+        raise HTTPException(422, str(e)) from None
+    return {"value": v, "unit": req.unit}
+
+
+class SolutionRequest(BaseModel):
+    solute: str
+    conc: InputValue
+    T: InputValue
+    P: InputValue | None = None
+    units: dict[str, str] = Field(default_factory=dict)
+
+
+@app.get("/api/solutions")
+def list_solutions() -> dict:
+    return {"solutes": sols.solutes(), "conc_units": list(sols.CONC_UNITS), "conc_labels": sols.CONC_LABELS,
+            "assumptions": list(sols.ASSUMPTIONS), "references": list(sols.REFERENCES)}
+
+
+@app.post("/api/solution")
+def solution_lookup(req: SolutionRequest) -> dict:
+    try:
+        return sols.lookup(req.solute, (req.conc.value, req.conc.unit or "percent"),
+                           (req.T.value, req.T.unit or "K"), (req.P.value, req.P.unit or "Pa") if req.P else None,
+                           units=req.units)
     except CalcError as e:
         raise HTTPException(422, str(e)) from None
 

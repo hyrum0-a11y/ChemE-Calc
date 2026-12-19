@@ -16,6 +16,9 @@ class Variable:
     units: tuple[str, ...]  # suggested units shown in the UI; any compatible unit works
     positive: bool = True  # value must be > 0 (in absolute terms, e.g. Kelvin)
     property: str | None = None  # key in chemecalc.properties.PROPS this can be loaded from
+    # (diameter key, density key): the UI lets you enter a volumetric or mass flow instead of this velocity
+    flow: tuple[str, str] | None = None
+    choices: tuple[tuple[str, float, str], ...] = ()  # typical values to pick from: (label, value, unit)
 
 
 @dataclass(frozen=True)

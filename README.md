@@ -55,6 +55,15 @@ as an app (PWA), so a single codebase serves web and mobile.
   calculations on any device (web or installed phone app). Open one to load it
   back into the calculator, or rename / delete it.
 
+- **Solutions in water** (Properties tab, "Solution in water"): caustic soda (NaOH), brine
+  (NaCl), KOH, HCl, H₂SO₄, KCl, Na₂SO₄, Na₂CO₃, CaCl₂, NaClO₃ at a concentration (wt %, g/L,
+  mol/L, mol/kg) and temperature: density, viscosity, heat capacity, estimated thermal
+  conductivity, Prandtl, specific gravity / °Bé / °Tw, and for NaOH and NaCl the boiling point
+  and its elevation. Laliberté's models; Olsson et al. for NaOH heat capacity and boiling.
+- **Input helpers** in the calculators: "Look up" beside every fluid-property input (ρ, μ, cp,
+  k) fills it from a pure fluid or a solution at your T and P, and can fill the others at the
+  same time; "Typical values" for pipe roughness; "From flow rate" turns a volumetric or mass
+  flow and the pipe diameter into the velocity.
 - **Table** (spreadsheet): pick a calculator and what to solve for, then a row per case.
   Type or paste columns straight from Excel or Google Sheets, fill a column with an evenly
   spaced series (e.g. current 100 → 200 kA in 11 steps), or load your saved runs. Each
@@ -112,8 +121,10 @@ cp .env.example .env && docker compose up --build   # http://localhost:8200 (sam
 | --- | --- |
 | `chemecalc/` | Formula engine, pure Python, no web code. Reused by the API, the Table tab and Python scripts (`solve`, `solve_table`). |
 | `chemecalc/properties.py` | Fluid property lookup (CoolProp), unit-aware, no web code. |
+| `chemecalc/solutions.py` | Aqueous solution properties (Laliberté models; NaOH and NaCl boiling points). |
+| `chemecalc/flow.py` | Velocity from a volumetric or mass flow and pipe diameter. |
 | `chemecalc/naoh.py` | NaOH–water vapour pressure, boiling point and enthalpy (Olsson et al. 1997). |
-| `app/main.py` | FastAPI: `GET /api/calculators`, `POST /api/calculators/{id}/solve`, `GET /api/substances`, `POST /api/properties`, `/api/auth/*`, `POST /api/calculators/{id}/table` (many rows), `/api/auth/*`, `/api/calculations` (saved), `GET /api/calculations.csv`, serves the PWA. |
+| `app/main.py` | FastAPI: `GET /api/calculators`, `POST /api/calculators/{id}/solve`, `GET /api/substances`, `POST /api/properties`, `/api/auth/*`, `POST /api/calculators/{id}/table` (many rows), `GET /api/solutions`, `POST /api/solution`, `POST /api/velocity`, `/api/auth/*`, `/api/calculations` (saved), `GET /api/calculations.csv`, serves the PWA. |
 | `app/db.py`, `app/models.py`, `app/migrations/` | SQLAlchemy database (SQLite file) and Alembic migrations, applied at startup. |
 | `app/auth.py` | Accounts: scrypt password hashes, session cookie, sign-up rules. |
 | `app/static/` | The PWA: plain HTML/CSS/JS, manifest, service worker, icons. No build step. |
