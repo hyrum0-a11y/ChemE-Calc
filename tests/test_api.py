@@ -68,3 +68,9 @@ def test_every_property_is_defined():
     from chemecalc.properties import DEFINITIONS, PROPERTIES
 
     assert {p.key for p in PROPERTIES} == set(DEFINITIONS)
+
+
+def test_app_files_revalidate(client):
+    for path in ("/", "/app.js", "/sw.js"):
+        assert client.get(path).headers.get("cache-control") == "no-cache"
+    assert "cache-control" not in client.get("/api/health").headers
