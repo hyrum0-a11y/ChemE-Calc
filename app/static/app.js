@@ -2,7 +2,7 @@
 
 const state = { calcs: [], current: null, solveFor: null, values: {}, result: null, user: null, signupOpen: false,
   subs: null, fluid: { kind: "fluid", substance: "Water", mode: "tp", phase: "liquid", T: { value: "25", unit: "degC" },
-    P: { value: "1", unit: "atm" }, solute: "NaOH", conc: { value: "32", unit: "percent" } }, helper: null, propUnits: {}, propPick: null, sendTo: null, fluidSource: null,
+    P: { value: "1", unit: "atm" }, solute: "NaOH", conc: { value: "32", unit: "percent" }, gas2: "Water", y1: "90" }, helper: null, propUnits: {}, propPick: null, sendTo: null, fluidSource: null,
   compare: null, sendFrom: "A", view: "calc" };  // view: "calc" or "info" (definitions)  // compare = second fluid state (B) when comparing
 const STATE_PROPS = new Set(["temperature", "pressure"]);
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -94,8 +94,8 @@ const presetValues = (p) => Object.fromEntries(Object.entries(p.values).map(([k,
 const presetMatches = (p) => Object.entries(p.values).every(([k, x]) =>
   Number(state.values[k]?.value) === x.value && (state.values[k]?.unit || x.unit) === x.unit);
 
-// Prefilled optional conditions (e.g. atmospheric pressure 14.696 psia, dry gas).
-const conditionDefaults = (c) => Object.fromEntries((c.conditions || []).filter((x) => x.default)
+// Prefilled optional conditions (e.g. atmospheric pressure 14.696 psia, dry gas) and variable defaults (Z = 1).
+const conditionDefaults = (c) => Object.fromEntries([...(c.conditions || []), ...c.variables].filter((x) => x.default)
   .map((x) => [x.key, { value: x.kind === "choice" ? "" : String(x.default.value), unit: x.default.unit }]));
 
 function select(id, preset) {
@@ -205,6 +205,7 @@ async function doCompute() {
   for (const v of c.variables) {
     if (v.key === state.solveFor) continue;
     const raw = $(`#in-${v.key}`).value;
+    if (raw === "" && v.default) continue;  // e.g. Z left blank = 1 (the server uses the default)
     if (raw === "") { out.value = ""; $("#result-line").textContent = ""; status.className = "status"; status.textContent = ""; setResult(null); return; }
     inputs[v.key] = { value: Number(raw), unit: $(`#unit-${v.key}`).value };
   }
@@ -316,6 +317,11 @@ async function loadSolutions() {
 
 // Properties of a pure fluid (CoolProp) or an aqueous solution (caustic, brine, acids), same shape.
 async function fetchFluid(units, f = state.fluid) {
+  if (f.kind === "mixture") {
+    if (f.y1 === "" || f.T.value === "" || f.P.value === "") throw new Error("Enter the mole %, temperature and pressure");
+    return api("/api/gas-mixture", { method: "POST", body: { gas1: f.substance, gas2: f.gas2, y1: Number(f.y1),
+      T: { value: Number(f.T.value), unit: f.T.unit }, P: { value: Number(f.P.value), unit: f.P.unit } } });
+  }
   if (f.kind !== "solution") return api("/api/properties", { method: "POST", body: fluidRequest(units, f) });
   const num = (x) => x.value === "" ? null : { value: Number(x.value), unit: x.unit };
   if (f.conc.value === "") throw new Error("Enter the concentration");
@@ -324,11 +330,24 @@ async function fetchFluid(units, f = state.fluid) {
     P: num(f.P), units } });
 }
 
-// Pure fluid or solution: the inputs for either. Used by the Properties tab and the per-input lookup.
-function fluidPanel(f, onchange) {
+// Pure fluid or solution (or, for Z, a two-gas mixture): the inputs for each. Used by the Properties tab and
+// the per-input lookup.
+function fluidPanel(f, onchange, { mixture = false } = {}) {
+  if (f.kind === "mixture" && !mixture) f.kind = "fluid";
   const kind = (k, label) => el("button", { type: "button", role: "tab", "aria-selected": String((f.kind || "fluid") === k),
     onclick: () => { if ((f.kind || "fluid") !== k) { f.kind = k; onchange(true); } } }, label);
-  const head = el("div", { class: "view-switch kind-switch", role: "tablist" }, kind("fluid", "Pure fluid"), kind("solution", "Solution in water"));
+  const head = el("div", { class: "view-switch kind-switch", role: "tablist" }, kind("fluid", "Pure fluid"),
+    mixture ? kind("mixture", "Gas mixture") : kind("solution", "Solution in water"));
+  if (f.kind === "mixture") {
+    const gas2 = { substance: f.gas2 };
+    return [head,
+      el("div", { class: "row" }, el("span", { class: "name" }, "Gas 1 and its mol %"), substanceSelect(() => onchange(), f),
+        el("input", { type: "number", inputmode: "decimal", step: "any", min: 0, max: 100, value: f.y1, "aria-label": "Gas 1 mol %",
+          oninput: (e) => { f.y1 = e.target.value; onchange(); } })),
+      el("div", { class: "row" }, el("span", { class: "name" }, "Gas 2 (the rest)"),
+        substanceSelect(() => { f.gas2 = gas2.substance; onchange(); }, gas2)),
+      ...stateInputs(onchange, Object.assign(f, { mode: "tp" })).slice(1)];
+  }
   if (f.kind !== "solution") return [head, substanceSelect(() => onchange(), f), ...stateInputs(onchange, f)];
   const sols = state.sols;
   const row = (label, x, units, labels = {}) => el("div", { class: "row" }, el("span", { class: "name" }, label),
@@ -388,6 +407,7 @@ async function showProperties() {
 
 function phaseText(r) {
   if (r.solute) return r.phase;
+  if (r.mixture) return `${r.phase} · ${r.source}`;
   return r.mode === "tp" ? r.phase
     : `${r.phase} at ${fmt(r.mode === "sat_t" ? r.P.value / 1000 : r.T.value - 273.15)} ${r.mode === "sat_t" ? "kPa" : "°C"}`;
 }
@@ -435,7 +455,9 @@ function unitCell(key, p) {
 }
 let propsRefresh = () => {};
 
-const subName = (f) => f.kind === "solution"
+const subName = (f) => f.kind === "mixture"
+  ? `${f.y1} mol % ${state.subs?.substances.find((s) => s.id === f.substance)?.name || f.substance} + ${state.subs?.substances.find((s) => s.id === f.gas2)?.name || f.gas2}`
+  : f.kind === "solution"
   ? `${f.conc.value} ${{ percent: "wt %", "mol/kg": "mol/kg" }[f.conc.unit] || f.conc.unit} ${state.sols?.solutes.find((x) => x.id === f.solute)?.formula || f.solute}`
   : state.subs?.substances.find((s) => s.id === f.substance)?.name || f.substance;
 
@@ -444,6 +466,10 @@ const subName = (f) => f.kind === "solution"
 function fluidSourceFrom(r, inputs, f = state.fluid) {
   const name = subName(f);
   const entered = (x) => ({ value: Number(x.value), unit: x.unit });
+  if (f.kind === "mixture") {
+    return { substance: `mixture:${f.substance}+${f.gas2}`.slice(0, 64), name, mode: "tp", phase: "gas mixture",
+      T: entered(f.T), P: entered(f.P), inputs, edited: false };
+  }
   if (f.kind === "solution") {
     return { substance: `solution:${f.solute}`, name, mode: "solution", phase: "solution", T: entered(f.T),
       P: f.P.value === "" ? null : entered(f.P), inputs, edited: false };
@@ -658,6 +684,16 @@ function choicesPanel(v) {
 async function lookupPanel(c, v) {
   try { await Promise.all([loadSubstances(), loadSolutions()]); } catch (err) { return el("p", { class: "status error" }, err.message); }
   const f = state.fluid;  // shared: the last fluid used is offered again for the next input
+  // Start from this calculator's own T and P when it has them (e.g. Z for the gas law at the gas's T, P).
+  let took = 0;
+  for (const x of c.variables) {
+    if (!STATE_PROPS.has(x.property)) continue;  // the solved one holds the last result: look up again to iterate
+    const raw = $(`#in-${x.key}`)?.value, unit = $(`#unit-${x.key}`)?.value;
+    const k = x.property === "temperature" ? "T" : "P";
+    const allowed = k === "T" ? state.subs.t_units : state.subs.p_units;
+    if (raw && allowed.includes(unit)) { f[k] = { value: raw, unit }; took++; }
+  }
+  if (took === 2) f.mode = "tp";
   const linked = c.variables.filter((x) => x.property && !STATE_PROPS.has(x.property) && x.key !== state.solveFor);
   // Others to fill at the same time: ticked unless they're the same property (e.g. hot and cold cp).
   const also = (state.alsoFill ||= {});
@@ -675,7 +711,8 @@ async function lookupPanel(c, v) {
     try { last = await fetchFluid(units, f); } catch (err) { last = null; preview.replaceChildren(el("p", { class: "status error" }, err.message)); return; }
     const line = (x) => {
       const p = last.properties[x.property];
-      const val = p?.value == null ? "no value" : `${fmt(Number(p.value.toPrecision(6)))} ${unitText(p.unit)}`;
+      const val = p?.value == null ? "no value"
+        : `${fmt(Number(p.value.toPrecision(6)))}${p.unit === "dimensionless" ? "" : " " + unitText(p.unit)}`;
       if (x.key === v.key) return el("p", { class: "lookup-main" }, `${x.symbol} = ${val}`);
       return el("label", { class: "check" }, el("input", { type: "checkbox", checked: also[x.key],
         onchange: (e) => { also[x.key] = e.target.checked; } }), ` also ${x.symbol} = ${val}`);
@@ -701,7 +738,8 @@ async function lookupPanel(c, v) {
     $(`#help-${v.key}`).replaceChildren();
     compute();
   };
-  const draw = () => box.replaceChildren(...fluidPanel(f, (structural) => { if (structural) draw(); update(); }), preview,
+  const draw = () => box.replaceChildren(...fluidPanel(f, (structural) => { if (structural) draw(); update(); },
+    { mixture: v.property === "z" }), preview,
     el("button", { type: "button", class: "primary", onclick: use }, "Use"));
   draw();
   fetchIt();

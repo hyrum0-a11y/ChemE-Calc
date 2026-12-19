@@ -53,3 +53,20 @@ def test_unknown_calculator_and_variable():
         solve("nope", "P", {})
     with pytest.raises(CalcError):
         solve("ideal_gas", "Z", {})
+
+
+def test_z_defaults_to_one_when_left_out():
+    with_z = solve("ideal_gas", "V", {"P": (1, "atm"), "n": (1, "mol"), "T": (0, "degC"), "Z": (1, "dimensionless")}, "L")
+    without = solve("ideal_gas", "V", {"P": (1, "atm"), "n": (1, "mol"), "T": (0, "degC")}, "L")
+    assert with_z.value == pytest.approx(without.value)
+
+
+def test_real_gas_z_scales_volume():
+    r = solve("ideal_gas", "V", {"P": (1, "atm"), "n": (1, "mol"), "T": (0, "degC"), "Z": (0.9, "dimensionless")}, "L")
+    assert r.value == pytest.approx(0.9 * 22.414, rel=1e-4)
+
+
+def test_solve_for_z():
+    r = solve("ideal_gas", "Z", {"P": (101.325, "kPa"), "V": (0.9 * 0.0224139695, "m**3"), "n": (1, "mol"),
+                                 "T": (273.15, "K")})
+    assert r.value == pytest.approx(0.9, rel=1e-6)

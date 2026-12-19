@@ -50,6 +50,8 @@ and solve for any variable.
     assumptions" tab shows them and a test fails if a variable has no definition. Optional
     `conditions` (`Condition`: quantity or choice, never solved for) feed `extras` only, e.g.
     operating T/P for actual gas volume; gauge units (psig, kPag, barg) get `P_atm` added.
+    `Variable.default` (value, unit) is used when that input is left out and prefilled in the UI (Z = 1 in
+    the gas law, so old saves and Python calls still work).
     `solvable` limits the "Solve for" list (None = every variable), e.g. the evaporator.
     A preset may also fill quantity conditions (e.g. gas moles ν in `redox.py`); `Condition(positive=False)`
     allows zero or negative values.
@@ -64,6 +66,9 @@ and solve for any variable.
     PHREEQC pitzer.dat parameters), NaOH γ± (Hamer & Wu 25 °C table, T-corrected by Pitzer ≤ 6 m and
     Gibbs–Helmholtz with `naoh.py` enthalpies above).
   - `gas.py`: real-gas Z (CoolProp) and water saturation for standard/actual gas volumes.
+  - `gas_mixture.py`: Z of a two-gas mixture: CoolProp's mixture model when it has the pair's binary parameters
+    and the state is gas, else the virial estimate (Pitzer–Abbott B, Prausnitz combining rules); warns when a
+    component would condense. `POST /api/gas-mixture`; the ideal gas Z "Look up" offers it as "Gas mixture".
   - `errors.py`: `CalcError` (re-exported by `solver`), kept apart to avoid import cycles.
   - `units.py`: the single shared pint `ureg`; add engineering unit aliases here (e.g. `s_Isp`,
     seconds of specific impulse as a velocity; `g_0` is pint's standard gravity).

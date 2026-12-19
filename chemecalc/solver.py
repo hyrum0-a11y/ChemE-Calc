@@ -102,9 +102,12 @@ def solve(calc_id: str, solve_for: str, inputs: Inputs, output_unit: str | None 
     for key in keys:
         if key == solve_for:
             continue
-        if key not in inputs:
+        if key in inputs:
+            value, unit = inputs[key]
+        elif formula.var(key).default:
+            value, unit = formula.var(key).default
+        else:
             raise CalcError(f"Missing input: {formula.var(key).name}")
-        value, unit = inputs[key]
         known[key] = _to_quantity(formula, key, value, unit)
 
     conds = _conditions(formula.conditions, inputs)
