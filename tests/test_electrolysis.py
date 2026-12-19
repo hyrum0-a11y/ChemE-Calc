@@ -79,8 +79,12 @@ def test_presets_and_units_are_valid():
 
     for calc in CALCULATORS.values():
         dims = {v.key: v.dimension for v in calc.variables} | {c.key: c.dimension for c in calc.conditions}
-        for p in calc.presets:  # a preset may also fill quantity conditions (e.g. gas moles ν)
+        choices = {c.key: c.units for c in calc.conditions if c.dimension is None}
+        for p in calc.presets:  # a preset may also fill conditions (e.g. gas moles ν, Antoine units)
             for k, (val, unit) in p.values.items():
+                if k in choices:
+                    assert unit in choices[k], (calc.id, p.id, k)
+                    continue
                 assert dims.get(k), (calc.id, p.id, k)
                 assert ureg(unit).dimensionality == ureg(dims[k]).dimensionality
     assert CALCULATORS["faraday"].presets[0].id == "cl2"

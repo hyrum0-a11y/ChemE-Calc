@@ -27,11 +27,14 @@ class Result:
 Inputs = Mapping[str, tuple[float, str]]  # key -> (value, unit)
 
 
-def _to_quantity(formula: Formula, key: str, value: float, unit: str) -> pint.Quantity:
+def _to_quantity(formula: Formula, key: str, value: float, unit: str, p_atm: float = 101325.0) -> pint.Quantity:
     var = formula.var(key)
     unit = unit or var.default_unit
     try:
-        q = Q_(float(value), unit)
+        if unit in GAUGE:  # gauge pressure: add the atmosphere
+            q = Q_(float(value), GAUGE[unit]).to("Pa") + Q_(p_atm, "Pa")
+        else:
+            q = Q_(float(value), unit)
     except (pint.errors.UndefinedUnitError, pint.errors.DefinitionSyntaxError, AttributeError, TypeError, ValueError) as e:
         raise CalcError(f"{var.name}: unknown unit '{unit}'") from e
     if q.dimensionality != ureg(var.dimension).dimensionality:
@@ -98,6 +101,8 @@ def solve(calc_id: str, solve_for: str, inputs: Inputs, output_unit: str | None 
     if formula.solvable is not None and solve_for not in formula.solvable:
         raise CalcError(f"{formula.name} can't be solved for {formula.var(solve_for).name.lower()}")
 
+    conds = _conditions(formula.conditions, inputs)
+    p_atm = float(conds.get(P_ATM_KEY, STD_ATM))
     known: dict[str, pint.Quantity] = {}
     for key in keys:
         if key == solve_for:
@@ -108,9 +113,8 @@ def solve(calc_id: str, solve_for: str, inputs: Inputs, output_unit: str | None 
             value, unit = formula.var(key).default
         else:
             raise CalcError(f"Missing input: {formula.var(key).name}")
-        known[key] = _to_quantity(formula, key, value, unit)
+        known[key] = _to_quantity(formula, key, value, unit, p_atm)
 
-    conds = _conditions(formula.conditions, inputs)
     target = formula.var(solve_for)
     if isinstance(formula, ExplicitFormula):
         si_known = {k: float(q.to(formula.var(k).dimension).magnitude) for k, q in known.items()}
@@ -130,7 +134,7 @@ def solve(calc_id: str, solve_for: str, inputs: Inputs, output_unit: str | None 
     si = answer.to(target.dimension)
     unit = output_unit or target.default_unit
     try:
-        out = si.to(unit)
+        out = (si.to("Pa") - Q_(p_atm, "Pa")).to(GAUGE[unit]) if unit in GAUGE else si.to(unit)
     except (pint.errors.DimensionalityError, pint.errors.UndefinedUnitError, AttributeError) as e:
         raise CalcError(f"Can't express {target.name} in '{unit}'") from e
 

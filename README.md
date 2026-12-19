@@ -41,6 +41,19 @@ as an app (PWA), so a single codebase serves web and mobile.
   resistance and capacity lost to fouling; tube-material presets incl. titanium and nickel);
   tube-side film coefficient (Gnielinski or Dittus-Boelter, loads ρ, μ, cp, k from a fluid);
   Darcy-Weisbach pressure drop with Colebrook friction factor.
+- **Everyday calculators** (simple formulas, lots of units, solve for any variable):
+  - Gases: combined gas law, partial pressure (Dalton), gas density and molar volume (gas
+    presets, Z look-up), adiabatic compressor power and outlet temperature.
+  - Fluid flow: pump power, pressure ↔ head, NPSH available (with NPSHr margin), control valve
+    Cv/Kv (liquid), orifice or nozzle flow, Bernoulli / mechanical energy balance.
+  - Solutions & mixing: dilution C₁V₁ = C₂V₂ and by weight %, concentration converter (wt %,
+    mol/L, g/L, molality, mole fraction), mixing temperature of two streams, pH ↔ [H⁺]/[OH⁻].
+  - Vapor pressure & humidity: Antoine equation (10 liquids incl. water, Cl₂, NH₃; any handbook
+    constants), humidity ratio and dew/frost point.
+  - Tanks: volume ↔ level for vertical and horizontal cylinders and spheres, fill time, gravity
+    drain time.
+  - Heat loss through a wall and from an insulated pipe; energy cost and material/steam cost.
+  - Pressure inputs accept gauge units (psig, barg, kPag) wherever an atmospheric pressure box is shown.
 - **Definitions & assumptions**: every calculator (and the Properties tab) has a second
   tab explaining each variable, when the formula is valid, and references.
 - **Fluid properties**: density, viscosity, Cp, k, enthalpy, saturation T/P and more
